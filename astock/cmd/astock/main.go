@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 
@@ -14,10 +15,12 @@ import (
 var cfg *config.Config
 
 var rootCmd = &cobra.Command{
-	Use:     "astock",
-	Short:   "A股量化数据 CLI（ClickHouse + TDX）",
-	Long:    `astock —— 基于 ClickHouse 的本地行情仓库 + TDX 直连工具。`,
-	Version: "0.2.0-dev",
+	Use:           "astock",
+	Short:         "A股量化数据 CLI（ClickHouse + TDX）",
+	Long:          `astock —— 基于 ClickHouse 的本地行情仓库 + TDX 直连工具。`,
+	Version:       "0.2.0-dev",
+	SilenceErrors: true,
+	SilenceUsage:  true,
 }
 
 func init() {
@@ -37,6 +40,23 @@ func main() {
 
 	if err := rootCmd.Execute(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
+		os.Exit(commandExitCode(err))
 	}
+}
+
+// commandError lets a command report a documented non-default exit code.
+// fetch uses code 2 when at least one requested item succeeded and another failed.
+type commandError struct {
+	code int
+	msg  string
+}
+
+func (e *commandError) Error() string { return e.msg }
+
+func commandExitCode(err error) int {
+	var target *commandError
+	if errors.As(err, &target) {
+		return target.code
+	}
+	return 1
 }

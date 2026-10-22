@@ -80,22 +80,50 @@ func syncDailyOne(ctx context.Context, ch *dwh.Client, tc *tdx.Client, code stri
 	// 查询 ClickHouse 中该 code 已有的 trade_date，防止重复写入。
 	// ReplacingMergeTree 只在后台 merge 时去重，查询时重复行全部可见，
 	// 因此必须在写入侧保证幂等：已有日期的 bar 跳过不插。
-	var minDate, maxDate time.Time
-	row := ch.Conn().QueryRow(ctx,
-		fmt.Sprintf(`SELECT min(trade_date), max(trade_date) FROM %s.kline_daily FINAL WHERE code = ? AND type = ?`, ch.DB()),
-		code, string(dataType))
-	_ = row.Scan(&minDate, &maxDate) // 无数据时保持零值
+	// 按实际存在的日期集合判断，而非 [min,max] 区间：历史中段缺口
+	// （某日漏同步）在区间判断下会被一并跳过，导致缺口永远无法补齐。
+	var existing map[string]bool
+	var maxExist string
+	if len(bars) > 0 {
+		lo, _ := time.Parse("2006-01-02", bars[0].TradeDate)
+		hi := lo
+		for _, b := range bars {
+			td, _ := time.Parse("2006-01-02", b.TradeDate)
+			if td.Before(lo) {
+				lo = td
+			}
+			if td.After(hi) {
+				hi = td
+			}
+		}
+		rows, err := ch.Conn().Query(ctx, fmt.Sprintf(
+			`SELECT DISTINCT trade_date FROM %s.kline_daily FINAL WHERE code = ? AND type = ? AND trade_date >= ? AND trade_date <= ?`, ch.DB()),
+			code, string(dataType), lo, hi)
+		if err == nil {
+			existing = make(map[string]bool, len(bars))
+			for rows.Next() {
+				var td time.Time
+				if err := rows.Scan(&td); err == nil {
+					ds := td.Format("2006-01-02")
+					existing[ds] = true
+					if ds > maxExist {
+						maxExist = ds
+					}
+				}
+			}
+			rows.Close()
+		}
+	}
 
-	// 过滤掉已有日期的 bar，但允许覆盖最新日期（maxDate）。
+	// 过滤掉已有日期的 bar，但允许覆盖最新日期（已有数据的最大日期）。
 	// 原因：盘中 sync 可能写入不完整的竞价/盘中数据（close=open、volume极小），
 	// 收盘后再次 sync 时必须用正确的收盘数据覆盖最新日期。
 	// ReplacingMergeTree 在 merge 时保留最后插入行，自动去重。
-	// 历史日期（<maxDate）严格跳过，防止重复。
+	// 其余已有历史日期严格跳过，防止重复；中段缺口日期不在集合内，正常补写。
 	filtered := make([]*model.Bar, 0, len(bars))
 	for _, b := range bars {
-		td, _ := time.Parse("2006-01-02", b.TradeDate)
-		if !td.IsZero() && !minDate.IsZero() && !maxDate.IsZero() && td.Before(maxDate) && !td.Before(minDate) {
-			continue // 日期在 [minDate, maxDate) 范围内，跳过
+		if existing != nil && existing[b.TradeDate] && b.TradeDate != maxExist {
+			continue // 已存在的历史日期，跳过
 		}
 		filtered = append(filtered, b)
 	}

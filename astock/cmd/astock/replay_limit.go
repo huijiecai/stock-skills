@@ -268,7 +268,7 @@ func fillReplayConsecDays(ctx context.Context, ch *dwh.Client, list []*ReplayLim
 	for _, p := range limList {
 		codeSet[p.Code] = p
 	}
-	if err := fillConsecutiveDays(ctx, ch, limList, codeSet, date); err != nil {
+	if err := fillConsecutiveDays(ctx, ch, limList, codeSet, date, false); err != nil {
 		return err
 	}
 	for i, ls := range limList {

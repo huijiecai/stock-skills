@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"io"
+	"os"
 	"strings"
 
 	"github.com/mattn/go-runewidth"
@@ -41,6 +43,11 @@ func (t *table) Row(cells ...string) {
 
 // Print 输出表头 + 分隔线 + 全部行。
 func (t *table) Print() {
+	t.PrintTo(os.Stdout)
+}
+
+// PrintTo 把表格写入指定 writer，便于 fetch 的 CSV/JSON 契约测试捕获输出。
+func (t *table) PrintTo(w io.Writer) {
 	// 表头：第一列左对齐，其余右对齐（和数据一致）
 	var hdr strings.Builder
 	var sep strings.Builder
@@ -56,8 +63,8 @@ func (t *table) Print() {
 		}
 		sep.WriteString(strings.Repeat("-", c.width))
 	}
-	fmt.Println(hdr.String())
-	fmt.Println(sep.String())
+	fmt.Fprintln(w, hdr.String())
+	fmt.Fprintln(w, sep.String())
 
 	// 数据行
 	for _, row := range t.rows {
@@ -76,7 +83,7 @@ func (t *table) Print() {
 				line.WriteString(padLeft(cell, c.width))
 			}
 		}
-		fmt.Println(line.String())
+		fmt.Fprintln(w, line.String())
 	}
 }
 

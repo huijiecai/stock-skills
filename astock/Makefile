@@ -9,10 +9,13 @@ BINARY_DIR=./build
 all: build
 
 build:
-	$(GOBUILD) -o $(BINARY_DIR)/$(BINARY) ./cmd/astock/
+	$(GOBUILD) -o ./$(BINARY) ./cmd/astock/
+	mkdir -p $(BINARY_DIR)
+	cp ./$(BINARY) $(BINARY_DIR)/$(BINARY)
 
 clean:
 	$(GOCLEAN)
+	rm -f ./$(BINARY)
 	rm -rf $(BINARY_DIR)
 
 test:
@@ -25,4 +28,4 @@ install:
 	$(GOBUILD) -o $(GOPATH)/bin/$(BINARY) ./cmd/astock/
 
 lint:
-	go vet ./...
+	go vet ./internal/... ./cmd/...

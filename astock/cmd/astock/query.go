@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -1182,43 +1183,48 @@ func queryXDXR(ctx context.Context, ch *dwh.Client, code string) ([]*xdxrRow, er
 	return out, nil
 }
 
-// applyQFQ 前复权算法：从最新一天往前累乘因子。
-// 因子 = (10 + 送转 + 配股) / 10 的倒数，扣减分红和配股注入。
+// applyQFQ 使用 TDX 除权公式做仿射前复权。
+// 对单次事件：post = (pre-c)/m，其中
+// m=(10+送转+配股)/10，c=(分红-配股*配股价)/10。
 func applyQFQ(bars []*dailyBar, xdxrs []*xdxrRow) {
 	if len(xdxrs) == 0 || len(bars) == 0 {
 		return
 	}
-	// 构建 map: date → xdxr
-	xmap := make(map[string]*xdxrRow, len(xdxrs))
-	for _, x := range xdxrs {
-		xmap[x.ExDate.Format("2006-01-02")] = x
+	today := time.Now().In(fetchShanghaiLocation).Format("2006-01-02")
+	type datedXDXR struct {
+		date string
+		row  *xdxrRow
 	}
-
-	// 从最后一天开始，factor = 1.0（当天是真实价格）
-	factor := 1.0
-	// 从尾到头遍历（时间正序：bars[0] 最早，bars[len-1] 最新）
-	// 我们从尾向头计算：碰到除权日则更新 factor
-	for i := len(bars) - 1; i >= 0; i-- {
-		bars[i].Open = round2(bars[i].Open * factor)
-		bars[i].High = round2(bars[i].High * factor)
-		bars[i].Low = round2(bars[i].Low * factor)
-		bars[i].Close = round2(bars[i].Close * factor)
-		bars[i].PreClose = round2(bars[i].PreClose * factor)
-
-		// 检查当天是否是除权日（除权日的价格本身已经是除权后价格，所以在此之前的需要乘新因子）
-		if x, ok := xmap[bars[i].TradeDate]; ok {
-			// m = (10 + 送转 + 配股) / 10
-			m := (10 + float64(x.Transfer) + float64(x.Peigu)) / 10
-			// c = (分红 - 配股*配股价) / 10  — 每股现金流出
-			c := (float64(x.Dividend) - float64(x.Peigu)*float64(x.Peigujia)) / 10
-			if m > 0 {
-				factor *= 1 / m
-				// 如果有现金分红，还需要扣除
-				if c != 0 && bars[i].Close > 0 {
-					factor *= (bars[i].Close*m - c) / (bars[i].Close * m)
-				}
-			}
+	events := make([]datedXDXR, 0, len(xdxrs))
+	for _, x := range xdxrs {
+		date := x.ExDate.Format("2006-01-02")
+		if date <= today {
+			events = append(events, datedXDXR{date: date, row: x})
 		}
+	}
+	sort.SliceStable(events, func(i, j int) bool { return events[i].date < events[j].date })
+
+	a, b := 1.0, 0.0
+	ei := len(events) - 1
+	for i := len(bars) - 1; i >= 0; i-- {
+		for ei >= 0 && events[ei].date > bars[i].TradeDate {
+			x := events[ei].row
+			m := (10 + float64(x.Transfer) + float64(x.Peigu)) / 10
+			c := (float64(x.Dividend) - float64(x.Peigu)*float64(x.Peigujia)) / 10
+			if m != 0 {
+				a /= m
+				b -= a * c
+			}
+			ei--
+		}
+		bars[i].Open = round2(a*bars[i].Open + b)
+		bars[i].High = round2(a*bars[i].High + b)
+		bars[i].Low = round2(a*bars[i].Low + b)
+		bars[i].Close = round2(a*bars[i].Close + b)
+		bars[i].PreClose = round2(a*bars[i].PreClose + b)
+	}
+	for i := 1; i < len(bars); i++ {
+		bars[i].PreClose = bars[i-1].Close
 	}
 }
 

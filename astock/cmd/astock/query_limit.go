@@ -35,14 +35,15 @@ date 可选，格式 YYYYMMDD；省略则取 kline_daily 中最新交易日。
 示例：
   astock query limit 20260612              # 涨停清单
   astock query limit 20260612 --side down  # 跌停清单
+  astock query limit 20260612 --side fried # 炸板清单（触涨停未封住）
   astock query limit 20260612 --exclude-st # 涨停清单（排除 ST）
   astock query limit                       # 最近交易日涨停
   astock query limit --json                # JSON 输出`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			side, _ := cmd.Flags().GetString("side")
-			if side != "up" && side != "down" {
-				return fmt.Errorf("--side 必须是 up 或 down")
+			if side != "up" && side != "down" && side != "fried" {
+				return fmt.Errorf("--side 必须是 up / down / fried")
 			}
 			excludeST, _ := cmd.Flags().GetBool("exclude-st")
 			ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
@@ -126,6 +127,10 @@ func queryLimitList(ctx context.Context, ch *dwh.Client, date, side string, excl
 	var hitExpr, limitPriceExpr string
 	if side == "up" {
 		hitExpr = "close = floor(pre_close * (1 + pct_limit) * 100 + 0.5) / 100 AND close = high AND pre_close > 0"
+		limitPriceExpr = "floor(pre_close * (1 + pct_limit) * 100 + 0.5) / 100"
+	} else if side == "fried" {
+		// 炸板：最高价触及涨停价但收盘未封住（close < 涨停价；high 不可能超过涨停价）
+		hitExpr = "high = floor(pre_close * (1 + pct_limit) * 100 + 0.5) / 100 AND close < floor(pre_close * (1 + pct_limit) * 100 + 0.5) / 100 AND pre_close > 0"
 		limitPriceExpr = "floor(pre_close * (1 + pct_limit) * 100 + 0.5) / 100"
 	} else {
 		hitExpr = "close = floor(pre_close * (1 - pct_limit) * 100 + 0.5) / 100 AND close = low AND pre_close > 0"
@@ -218,9 +223,9 @@ ORDER BY amount DESC`,
 		codeSet[p.Code] = p
 	}
 
-	// ----- 2. 计算连板数（仅 side=up 才计算；跌停连板较少需求） -----
-	if side == "up" {
-		if err := fillConsecutiveDays(ctx, ch, list, codeSet, date); err != nil {
+	// ----- 2. 计算连板数（up=含当日连板数；fried=炸板前连板数，从昨日往前数） -----
+	if side == "up" || side == "fried" {
+		if err := fillConsecutiveDays(ctx, ch, list, codeSet, date, side == "fried"); err != nil {
 			return nil, fmt.Errorf("fill consec: %w", err)
 		}
 	}
@@ -238,7 +243,10 @@ ORDER BY amount DESC`,
 //
 // 实现：单 SQL 拉所有目标股最近 30 个交易日的「涨停标记 + trade_date」，
 // 在 Go 层按 code 分组并从最新日往前累加连续 true。
-func fillConsecutiveDays(ctx context.Context, ch *dwh.Client, list []*LimitStock, codeSet map[string]*LimitStock, date string) error {
+//
+// skipToday=true（炸板清单）时跳过当日记录，统计"炸板前"的连板数：
+// 例如昨日 3 连板今日炸板，ConsecDays=3；此前从未涨停则 0。
+func fillConsecutiveDays(ctx context.Context, ch *dwh.Client, list []*LimitStock, codeSet map[string]*LimitStock, date string, skipToday bool) error {
 	codes := make([]string, 0, len(list))
 	for _, s := range list {
 		codes = append(codes, "'"+s.Code+"'")
@@ -298,6 +306,9 @@ ORDER BY code ASC, trade_date DESC`,
 	for _, s := range list {
 		recs := codeRecords[s.Code]
 		// 已经按 trade_date DESC 排好；recs[0] 是当天
+		if skipToday && len(recs) > 0 {
+			recs = recs[1:]
+		}
 		consec := 0
 		for _, r := range recs {
 			if r.isLU {
@@ -306,7 +317,7 @@ ORDER BY code ASC, trade_date DESC`,
 				break
 			}
 		}
-		if consec < 1 {
+		if consec < 1 && !skipToday {
 			consec = 1 // 当日明明涨停，至少 1 板
 		}
 		s.ConsecDays = consec
@@ -399,6 +410,8 @@ func printLimitTable(list []*LimitStock, dateLabel, side string) {
 		consec := fmt.Sprintf("%d", s.ConsecDays)
 		if side == "down" {
 			consec = "-" // 跌停不计连板
+		} else if side == "fried" {
+			consec = fmt.Sprintf("%d→炸", s.ConsecDays) // 炸板前连板数
 		}
 		t.Row(
 			s.Code,
@@ -436,8 +449,11 @@ func boardLabel(b string) string {
 
 // sideLabel 涨/跌停中文标签。
 func sideLabel(s string) string {
-	if s == "down" {
+	switch s {
+	case "down":
 		return "跌停"
+	case "fried":
+		return "炸板"
 	}
 	return "涨停"
 }

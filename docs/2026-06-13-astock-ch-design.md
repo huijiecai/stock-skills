@@ -7,15 +7,16 @@
 
 **目标**：一个 Go CLI，通过命令获取各种 A 股数据，本地数据库优先以保证量化分析速度，实时数据直连 API。
 
-从这个目标拆出三个最小必要能力：
+从这个目标拆出四个最小必要能力：
 1. **数据落库**（sync）：把 TDX 的数据按需/批量灌进本地仓库
 2. **历史查询**（query）：从本地仓库快速取出 K 线、元数据、板块成分
-3. **实时直取**（live）：盘中报价/分时/今日分钟，绕过仓库直连 TDX
+3. **源数据直取**（fetch）：完整暴露 TDX HQ/ExHQ 能力，不读写仓库
+4. **盘中工作流**（live）：在 fetch 能力之上提供交易时段守门与看盘组合视图
 
 由此推导出三个层次：
 - **存储层**：列式仓库（ClickHouse）—— 量化场景压倒性最优
 - **采集层**：TDX 客户端封装（基于已有 `injoyai/tdx` v0.0.79）
-- **CLI 层**：sync / query / live 三组命令
+- **CLI 层**：sync / query / fetch / live 四组数据命令
 
 不需要的东西被砍掉：
 - ❌ PostgreSQL（行存对宽表扫描慢 5–10 倍）
@@ -47,7 +48,7 @@
 ┌────────────────────────────────────────────────┐
 │              astock CLI (Go 单二进制)           │
 ├────────────────────────────────────────────────┤
-│  sync  │  query  │  live  │  init  │  stats   │
+│ sync │ query │ fetch │ live │ replay │ init │ stats │
 └────┬─────────┬──────────┬───────┬──────┬───────┘
      │         │          │       │      │
      ▼         ▼          ▼       │      ▼
@@ -66,7 +67,8 @@
 数据流：
   sync  : TDX → 内存批 → ClickHouse (insert)
   query : ClickHouse → CLI 输出
-  live  : TDX → CLI 输出（不落库）
+  fetch : TDX → CLI 源数据输出（不落库）
+  live  : fetch 能力 → 盘中组合视图（不落库）
 ```
 
 ---
@@ -464,10 +466,20 @@ astock
 │       ├── rank    [--type concept|style|all] [--asc] [--limit N]   板块实时涨幅榜
 │       └── members <block_code> [--asc] [--limit N]                 板块成分股实时涨幅榜
 │
+├── fetch                             完整 TDX HQ/ExHQ 能力层（不读写 ClickHouse）
+│   ├── server | security | quote | kline | minute | tick | auction | xdxr
+│   ├── market rank
+│   ├── finance snapshot
+│   ├── f10 categories | content | all
+│   ├── block list | members
+│   ├── fund list | quote | kline | minute | tick | finance | xdxr
+│   ├── global markets | instruments | quote | quote-list | kline | minute | tick | range
+│   └── report <remote_file> --output <path>
+│
 ├── stats   [table]                   仓库统计；可选 [table] 参数查单表行数（原 query count 合并入此）
 └── (sync status 位于 sync 子命令树下，不再作为顶层命令)
 
-全局选项：--json | --table（默认）| --csv
+全局选项：--json。fetch 统一提供 --format table|json|csv、--table、--csv。
 ```
 
 **用法示例：**
@@ -498,7 +510,7 @@ astock sync info --code 600519              # 单独同步 F10
 ### 5 条公理
 
 1. **单一职责**：一条命令只做一件事，不做就拆。
-2. **正交性**：动词 × 名词矩阵无交叉重叠（`sync` 写仓库 / `query` 读仓库 / `live` 直连 TDX / `stats` 元数据）。
+2. **正交性**：动词 × 名词矩阵无交叉重叠（`sync` 写仓库 / `query` 读仓库 / `fetch` 直连完整源数据 / `live` 盘中工作流 / `stats` 元数据）。
 3. **可预测**：用户能基于已有命令猜对新命令名（`live block members` 已存在 → `query block members` 也存在）。
 4. **就近聚合**：同一对象的所有动作挂在同一名词下（板块全部在 `block` 子树）。
 5. **修饰分离**：变体用 flag 不用新命令名（按成交额排序是 `query stock --sort-by amount`，不是 `query top-vol`）。
@@ -509,7 +521,7 @@ astock sync info --code 600519              # 单独同步 F10
 - **R2 禁止连字符复合命令名**：`limit-ladder` ❌ → `limit ladder`（子命令）✓。flag 才允许连字符（`--exclude-st`）。
 - **R3 同一对象统一用词**：板块成分股全用 `members`，不与 `stocks` / `constituents` 交替。
 - **R4 list-detail 二元**：列表用 `<noun>` 复数语义命令（`stock` 列表 / `block list`），单条详情用 `<noun> <code>`（`info <code>` / `kline <code>`）；不出现 `list-stock` / `show-stock` 等冗词。
-- **R5 flag 词典固定**：`--limit N`（截断）/ `--asc`/`--desc`（排序方向）/ `--sort-by FIELD`（排序键）/ `--type X`（对象类型）/ `--exclude-st`（噪声过滤）/ `--json`/`--csv`/`--table`（输出格式）/ `--from`/`--to`/`[date]`（时间窗）。新 flag 必先查词典是否能复用。
+- **R5 flag 词典固定**：`--limit N`（截断）/ `--order asc|desc`（fetch 统一排序方向；旧命令保留 `--asc`/`--desc`）/ `--sort-by FIELD`（排序键）/ `--type X`（对象类型）/ `--exclude-st`（噪声过滤）/ `--json`/`--csv`/`--table`/`--format`（输出格式）/ `--from`/`--to`/`--date`（时间窗）。新 flag 必先查词典是否能复用。
 - **R6 数据 vs 视图分离**：原始数据落在 `kline_daily` 等表；派生视图（涨跌停/连板天梯/板块涨幅榜）通过 `query` 即时聚合，不另立 sync 任务也不另立顶层命令。
 - **R7 频率属频率维度**：同对象不同频率（K 线 daily/1m/5m/15m/30m/60m）用 `--freq` 区分，不另立命令名；`query daily`/`query minute` ❌ → `query kline --freq daily`/`--freq 1m` ✓。
 
@@ -517,6 +529,7 @@ astock sync info --code 600519              # 单独同步 F10
 
 - 2026-06-13：A 整改 4 处不一致（`limit-ladder`→子命令 / `live block stocks`→`members` / 顶层 `status`→`sync status` / 砍 `query count` 合入 `stats [table]`）。
 - 2026-06-13：候选 ⓪——`query/sync daily` + `query/sync minute` 合并为 `query/sync kline --freq`（依 R7）；`--freq=daily` 为默认，迁移成本：用户惯named daily/minute 需改为 `kline --freq ...`，未保留 alias。
+- 2026-09-01：新增 `fetch` 数据源能力层。`live` 不迁移、不破坏兼容性，定位收敛为带交易时段守门的盘中工作流；`fetch` 承担完整 HQ/ExHQ、批量、分页、排序及稳定 JSON 契约。详见 `2026-09-01-astock-fetch-contract.md`。
 - 2026-06-13：候选 ⓪ 收尾——`internal/sync/` 源码重构为单一职责文件：`daily.go` 拆为 `kline_daily.go`+`xdxr.go`；`minute_block_finance.go` 拆为 `kline_minute.go`+`block.go`+`finance.go`。同时 `sync_log.task` 字段 `sync_daily`/`sync_minute` 重命名为 `sync_kline_daily`/`sync_kline_minute`（与 CLI `sync kline --freq` 语义对齐；日志表新旧值自然半衰期并存，不破坏历史可读性）。`astock/README.md` 全文重写（PostgreSQL → ClickHouse / env 名 / 命令名 / 设计文档链接）。
 - **2026-06-15（v3.1 板块同步三项修复）**：实战在 6/15 看盘中踩到 3 个结构性缺陷，一次修齐：
   1. **板块分钟 K 路由缺失**：`internal/tdx/kline.go` 分钟 K 路由只覆盖 `TypeIndex`，880xxx 板块走股票路径 → 报「代码长度错误」。补 `|| TypeBlock`。
@@ -630,7 +643,7 @@ services:
 | CH 驱动 | clickhouse-go/v2 | 官方维护，原生协议（端口 9000） |
 | CLI 框架 | spf13/cobra | Go CLI 事实标准 |
 | 配置 | .env + envconfig | 零配置文件 |
-| 命令分层 | sync / query / live | 分而治之，调用者无歧义（不再"自动决策"） |
+| 命令分层 | sync / query / fetch / live / replay | 源数据、仓库查询、盘中工作流、历史回放职责分离 |
 | 写入幂等 | ReplacingMergeTree | 重复 sync 不污染 |
 | 历史保留 | 行情按月分区，可永久保留；CH 上 10 年 1300 万行 < 200 MB | 不再做 30 天滚动清理 |
 | 元数据更新 | ReplacingMergeTree(updated_at) | OPTIMIZE TABLE 自动收敛最新版本 |

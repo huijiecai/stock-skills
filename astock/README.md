@@ -33,6 +33,7 @@ make build      # 产物：./astock
 ./astock query market                           # 市场全景快照
 ./astock query limit ladder                     # 连板天梯
 ./astock live quote 600519                      # 盘中实时报价（非交易日自动拒绝）
+./astock fetch kline 600519 --freq day --limit 20 # 直连 TDX，不读写 ClickHouse
 ```
 
 ## 命令树速览
@@ -42,6 +43,8 @@ init                                 建表
 sync meta | kline | block | xdxr | finance | info | all | status
 query kline | stock | block (list/rank/members) | info | finance | xdxr | market | limit (ladder)
 live  quote | tick | minute | block (rank/members)
+fetch server | security | quote | market | kline | minute | tick | auction | xdxr
+      finance | f10 | block | fund | global | report
 stats [table]
 ```
 
@@ -57,7 +60,54 @@ stats [table]
 | `CH_USER` | `default` | 用户名 |
 | `CH_PASSWORD` | _空_ | 密码 |
 
-输出格式：所有子命令默认对齐表格，`--json` 切到 AI 友好 JSON，`--csv` 输出 CSV。
+输出格式：所有现有命令默认对齐表格并支持全局 `--json`。`fetch` 额外统一支持
+`--format table|json|csv`、`--csv` 和 `--table`。
+
+## fetch：完整 TDX 直连层
+
+`fetch` 是数据源能力层：只访问 TDX HQ/ExHQ（北交所证券清单例外见下），不读取或写入
+ClickHouse，也不做涨停、连板、板块广度等业务衍生。`live` 保留为盘中工作流层，继续执行
+交易时段检查和面向看盘的组合展示。
+
+```bash
+# 多代码、统一排序与三种输出格式
+./astock fetch quote 600519 000001 --sort-by change_pct --order desc
+./astock fetch quote --codes-file watchlist.txt --json
+./astock fetch security --market sh --type fund --format csv --all
+
+# 标准行情历史数据；offset=0 是 TDX 最新页
+./astock fetch kline sh:600519 --freq day --limit 100
+./astock fetch kline 600519 --freq day --from 2020-01-01 --adjust qfq --json
+./astock fetch minute 600519 --date 2026-08-31 --all
+./astock fetch tick 600519 --date 2026-08-31 --limit 200
+
+# 原始基本面/F10/板块能力
+./astock fetch finance snapshot 600519 --json
+./astock fetch f10 categories 600519
+./astock fetch f10 content 600519 --name 公司概况
+./astock fetch block members 880472 --all
+
+# ExHQ：market:code 显式标识扩展市场
+./astock fetch global markets --all
+./astock fetch global instruments --market 12 --all
+./astock fetch global quote 12:A_IXIC 27:HSI --json
+./astock fetch global kline 16:GC00W --freq day --limit 30
+```
+
+代码接受 `600519`、`sh600519`、`sh:600519` 三种形式。遇到 `000001` 这类重名代码，
+用 `--type index` 或显式市场前缀消除歧义。基金快捷子树等价于标准命令加
+`--type fund`，例如 `fetch fund kline 510300`。
+
+`--json` 返回稳定 envelope：`schema`、`data`、`meta`、`errors`。`meta` 明确记录数据源、
+请求数、排序范围、分页范围、是否截断以及 `next_offset`。批量请求全部成功退出 0，全部失败
+退出 1，部分成功保留数据并退出 2。默认 `--limit 100`，只有显式 `--all` 才拉取全部，命令不会
+静默截断。
+
+北交所代码表是已知来源例外：当前 TDX 标准行情服务器不提供完整 BJ 证券清单，依赖库会从
+北交所网站补取，因此 `fetch security --market bj` 的 `meta.source` 为 `tdx-hq+bse-http`。
+行情、K 线、财务等标的接口仍走 TDX。
+
+完整命令和 JSON 约定见 [fetch v1 契约](../docs/2026-09-01-astock-fetch-contract.md)。
 
 ## 同步频率分级（每日复盘指南）
 
