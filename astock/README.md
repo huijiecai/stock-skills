@@ -107,7 +107,7 @@ ClickHouse，也不做涨停、连板、板块广度等业务衍生。`live` 保
 北交所网站补取，因此 `fetch security --market bj` 的 `meta.source` 为 `tdx-hq+bse-http`。
 行情、K 线、财务等标的接口仍走 TDX。
 
-完整命令和 JSON 约定见 [fetch v1 契约](../docs/2026-09-01-astock-fetch-contract.md)。
+完整命令和 JSON 约定见 [fetch v1 契约](docs/2026-09-01-astock-fetch-contract.md)。
 
 ## 同步频率分级（每日复盘指南）
 
@@ -156,4 +156,4 @@ sync 服务一直在跑，不需要提前把所有数据都准备好。
 
 ## 设计
 
-详见 [设计文档](../docs/superpowers/specs/2026-06-13-astock-ch-design.md)。
+详见 [设计文档](docs/2026-06-13-astock-ch-design.md)。
