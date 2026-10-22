@@ -1,0 +1,40 @@
+name: platform
+
+on:
+  push:
+    paths: ["platform/**", ".github/workflows/platform.yml"]
+  pull_request:
+    paths: ["platform/**", ".github/workflows/platform.yml"]
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: platform/backend
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: platform
+          POSTGRES_USER: platform
+          POSTGRES_PASSWORD: platform_dev
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U platform"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      PLATFORM_ADMIN_DATABASE_URL: postgresql://platform:platform_dev@localhost:5433/platform
+      PLATFORM_APP_DATABASE_URL: postgresql://platform_app:platform_app_dev@localhost:5433/platform
+      PLATFORM_APP_ROLE_PASSWORD: platform_app_dev
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.13"
+      - run: uv sync
+      - run: uv run lint-imports
+      - run: uv run pytest -q

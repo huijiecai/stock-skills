@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>重构演示 V2 · 运行记录详情（保留标签）</title>
+<style>
+:root {
+  --p-bg: #f4f6f8; --p-surface: #fff; --p-ink: #16202b; --p-muted: #697586; --p-soft: #98a2b3;
+  --p-line: #e4e8ee; --p-line-strong: #d4dbe4; --p-blue: #2457d6; --p-blue-soft: #edf3ff;
+  --p-teal: #0f9f9b; --p-green: #12805c; --p-green-soft: #eaf8f1; --p-orange: #b96905;
+  --p-orange-soft: #fff5e5; --p-red: #c43d35; --p-radius: 12px;
+  --p-shadow: 0 1px 2px rgba(16,24,40,.04), 0 10px 26px rgba(16,24,40,.04);
+  --mono: 'DM Mono', 'SF Mono', ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--p-bg); color: var(--p-ink); font-family: 'Manrope', 'PingFang SC', 'Microsoft YaHei', sans-serif; font-size: 14px; }
+button { font: inherit; cursor: pointer; }
+
+.page { max-width: 1180px; margin: 0 auto; padding: 36px 32px 80px; }
+.demo-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 22px; }
+.demo-top h1 { margin: 0; font-size: 22px; letter-spacing: -.4px; }
+.demo-top .sub { margin: 8px 0 0; color: var(--p-muted); font-size: 13px; max-width: 680px; line-height: 1.7; }
+.demo-tag { flex: none; display: flex; align-items: center; gap: 8px; background: var(--p-blue-soft); color: var(--p-blue); font-size: 12px; font-weight: 700; padding: 7px 12px; border-radius: 999px; }
+
+.frame { background: #eef1f4; border: 1px solid var(--p-line); border-radius: 16px; padding: 18px; box-shadow: var(--p-shadow); }
+.frame-label { font-size: 11px; color: var(--p-soft); letter-spacing: .6px; margin: 0 0 12px 4px; font-family: var(--mono); }
+
+/* ===== 左右布局 ===== */
+.ledger { display: grid; grid-template-columns: 240px 1fr; gap: 18px; min-height: 640px; }
+.index-mock { background: var(--p-surface); border: 1px solid var(--p-line); border-radius: var(--p-radius); padding: 14px; align-self: start; }
+.index-mock h4 { margin: 2px 4px 2px; font-size: 12px; }
+.index-mock .hint { margin: 0 4px 12px; font-size: 11px; color: var(--p-soft); }
+.index-item { display: flex; gap: 10px; width: 100%; text-align: left; border: 0; background: transparent; padding: 9px 10px; border-radius: 9px; align-items: center; }
+.index-item:hover { background: var(--p-bg); }
+.index-item.on { background: var(--p-blue-soft); }
+.index-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; margin: 2px 0; }
+.index-dot.prod { background: var(--p-green); } .index-dot.trial { background: var(--p-blue); } .index-dot.exp { background: var(--p-orange); }
+.index-copy { min-width: 0; } .index-copy span { display: block; font-size: 10px; color: var(--p-soft); }
+.index-copy b { display: block; font-size: 12px; margin: 1px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.index-copy small { display: block; font-size: 10px; color: var(--p-soft); font-family: var(--mono); }
+
+/* ===== 详情文档 ===== */
+.dossier { background: var(--p-surface); border: 1px solid var(--p-line); border-radius: var(--p-radius); overflow: hidden; display: flex; flex-direction: column; }
+
+/* —— ① 文档头：两行 —— */
+.doc-head { padding: 16px 20px 13px; border-bottom: 1px solid var(--p-line); background: linear-gradient(180deg, #fbfcfe, #fff); }
+.doc-line { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.kind-tag { flex: none; font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: var(--p-green-soft); color: var(--p-green); }
+.doc-id { font-size: 16px; font-weight: 800; letter-spacing: -.3px; font-family: var(--mono); }
+.doc-stage { font-size: 14px; font-weight: 600; }
+.doc-sep { color: var(--p-line-strong); }
+.doc-status { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; color: var(--p-green); }
+.doc-status i { width: 6px; height: 6px; border-radius: 50%; background: var(--p-green); }
+.doc-time { font-size: 12px; color: var(--p-muted); font-variant-numeric: tabular-nums; }
+.doc-actions { margin-left: auto; display: flex; gap: 8px; }
+.btn-compare { border: 1px solid var(--p-line-strong); background: #fff; border-radius: 8px; padding: 7px 13px; font-size: 12px; font-weight: 700; color: var(--p-ink); }
+.btn-compare:hover { border-color: var(--p-blue); color: var(--p-blue); }
+.doc-meta { margin-top: 9px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--p-muted); }
+.doc-meta b { color: var(--p-ink); font-weight: 600; }
+.doc-meta .dot { color: var(--p-line-strong); }
+.doc-meta .session-link { border: 0; background: transparent; color: var(--p-muted); font-size: 12px; padding: 0; text-decoration: underline dotted; text-underline-offset: 3px; }
+.doc-meta .session-link b:hover { color: var(--p-blue); }
+.lock { display: inline-flex; align-items: center; gap: 4px; color: var(--p-soft); font-size: 11px; }
+
+/* —— ② 结论 Hero（常驻，取代「概览」标签） —— */
+.hero { padding: 18px 20px 16px; border-bottom: 1px solid var(--p-line); background: #fdfefe; }
+.hero .eyebrow { font-size: 10px; letter-spacing: 1px; color: var(--p-blue); font-family: var(--mono); text-transform: uppercase; }
+.hero h2 { margin: 7px 0 5px; font-size: 19px; line-height: 1.35; letter-spacing: -.4px; }
+.hero .aside { margin: 0; font-size: 12.5px; color: var(--p-muted); }
+.hero-row { margin-top: 13px; display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
+.stat { display: flex; align-items: baseline; gap: 6px; }
+.stat b { font-size: 16px; font-weight: 800; font-family: var(--mono); }
+.stat span { font-size: 12px; color: var(--p-muted); }
+.hero-divider { width: 1px; height: 18px; background: var(--p-line); }
+.account-link { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; border: 0; background: var(--p-orange-soft); color: var(--p-orange); font-size: 12px; font-weight: 700; padding: 7px 12px; border-radius: 999px; }
+.account-link:hover { outline: 2px solid rgba(185,105,5,.25); }
+.account-link i { width: 6px; height: 6px; border-radius: 50%; background: var(--p-orange); }
+
+/* —— ③ 标签栏：保留，顺序即因果 —— */
+.tabbar { display: flex; gap: 4px; padding: 0 12px; border-bottom: 1px solid var(--p-line); background: #fff; }
+.tabbar button { position: relative; display: flex; align-items: center; gap: 7px; border: 0; background: transparent; color: var(--p-muted); font-size: 13px; font-weight: 600; padding: 13px 12px 12px; }
+.tabbar button:hover { color: var(--p-ink); }
+.tabbar button.on { color: var(--p-blue); }
+.tabbar button.on::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: -1px; height: 2px; border-radius: 2px; background: var(--p-blue); }
+.tabbar .cnt { font-family: var(--mono); font-size: 10px; background: var(--p-bg); border-radius: 999px; padding: 2px 6px; color: var(--p-muted); }
+.tabbar button.on .cnt { background: var(--p-blue-soft); color: var(--p-blue); }
+.tabbar .tab-no { font-family: var(--mono); font-size: 10px; color: var(--p-soft); }
+
+/* —— 标签内容：稳定不跳 —— */
+.tabpane { display: none; padding: 18px 20px 20px; min-height: 300px; }
+.tabpane.show { display: block; }
+.pane-note { margin: 0 0 12px; font-size: 12px; color: var(--p-muted); }
+
+/* 输入上下文：三组装配清单 */
+.ctx-group { border: 1px solid var(--p-line); border-radius: 10px; margin-bottom: 12px; overflow: hidden; background: #fdfdfe; }
+.ctx-group-head { display: flex; align-items: baseline; gap: 10px; padding: 9px 14px 8px; background: #f7f9fb; border-bottom: 1px solid var(--p-line); }
+.ctx-group-head b { font-size: 12.5px; }
+.ctx-group-head span { font-size: 11px; color: var(--p-soft); }
+.ctx-group-head .cnt { margin-left: auto; font-family: var(--mono); font-size: 10px; color: var(--p-soft); }
+.ctx-group-body { display: grid; grid-template-columns: 1fr 1fr; gap: 0 26px; padding: 6px 14px; }
+.ctx-group-body.single { grid-template-columns: 1fr; }
+.kv { display: grid; grid-template-columns: 96px 1fr; gap: 10px; padding: 8px 0; border-bottom: 1px dashed #eef1f5; align-items: baseline; }
+.ctx-group-body .kv:nth-last-child(-n+2) { border-bottom: 0; }
+.ctx-group-body.single .kv:last-child { border-bottom: 0; }
+.kv dt { font-size: 12px; color: var(--p-muted); margin: 0; }
+.kv dd { margin: 0; font-size: 12.5px; font-weight: 600; }
+.kv dd small { display: block; font-weight: 400; color: var(--p-soft); font-size: 11px; margin-top: 2px; }
+.ctx-flow { display: flex; align-items: center; gap: 8px; margin: 0 0 14px; font-size: 12px; color: var(--p-muted); flex-wrap: wrap; }
+.ctx-flow .box { border: 1px solid var(--p-line); background: #fff; border-radius: 7px; padding: 4px 10px; font-weight: 700; color: var(--p-ink); font-size: 11.5px; }
+.ctx-flow .box.frozen { border-color: rgba(18,128,92,.45); background: var(--p-green-soft); color: var(--p-green); }
+.ctx-flow .arr { color: var(--p-line-strong); }
+.repro { margin-top: 4px; display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--p-muted); border-top: 1px solid var(--p-line); padding-top: 12px; }
+.repro b { color: var(--p-ink); }
+.link-btn { margin-left: auto; border: 0; background: transparent; color: var(--p-blue); font-size: 12px; font-weight: 700; }
+.up-link { border: 0; background: transparent; padding: 0; font-family: var(--mono); font-size: 12.5px; font-weight: 700; color: var(--p-blue); text-decoration: underline; text-underline-offset: 3px; text-decoration-style: dotted; }
+.up-link:hover { text-decoration-style: solid; }
+
+/* 执行轨迹 */
+.trace-list { display: flex; flex-direction: column; }
+.trace-row { display: flex; gap: 12px; align-items: baseline; padding: 9px 0; border-bottom: 1px dashed #eef1f5; font-size: 12.5px; }
+.trace-row:last-child { border-bottom: 0; }
+.trace-row time { font-family: var(--mono); font-size: 11px; color: var(--p-soft); width: 52px; flex: none; }
+.trace-kind { flex: none; font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 5px; width: 44px; text-align: center; }
+.trace-kind.system { background: #eef1f6; color: var(--p-muted); }
+.trace-kind.model { background: var(--p-blue-soft); color: var(--p-blue); }
+.trace-kind.tool { background: var(--p-green-soft); color: var(--p-green); }
+.trace-kind.guard { background: var(--p-orange-soft); color: var(--p-orange); }
+.trace-row b { font-weight: 600; }
+.trace-row small { color: var(--p-muted); }
+.trace-row .ok { margin-left: auto; color: var(--p-green); font-size: 11px; flex: none; }
+
+/* 输出与产物 */
+.out-table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-bottom: 16px; }
+.out-table th { text-align: left; font-size: 11px; color: var(--p-soft); font-weight: 600; padding: 4px 10px 6px 0; border-bottom: 1px solid var(--p-line); }
+.out-table td { padding: 7px 10px 7px 0; border-bottom: 1px dashed #eef1f5; vertical-align: baseline; }
+.out-table tr:last-child td { border-bottom: 0; }
+.out-table .name { font-weight: 700; }
+.out-table .type { color: var(--p-muted); font-size: 11px; }
+.subhead { margin: 0 0 6px; font-size: 11px; color: var(--p-soft); font-weight: 700; letter-spacing: .4px; }
+.art-row { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px dashed #eef1f5; font-size: 12.5px; }
+.art-row:last-child { border-bottom: 0; }
+.art-ic { flex: none; width: 30px; height: 30px; border-radius: 8px; background: var(--p-blue-soft); color: var(--p-blue); display: grid; place-items: center; font-size: 13px; }
+.art-row b { font-weight: 700; }
+.art-row small { color: var(--p-muted); font-size: 11px; margin-left: auto; font-variant-numeric: tabular-nums; flex: none; }
+
+/* 账户影响 */
+.flow { display: grid; grid-template-columns: 1fr 28px 1.2fr 28px 1fr; align-items: stretch; gap: 0; }
+.flow-node { border: 1px solid var(--p-line); border-radius: 10px; padding: 10px 13px; background: #fff; }
+.flow-node span { display: block; font-size: 10px; color: var(--p-soft); margin-bottom: 3px; }
+.flow-node b { display: block; font-size: 12.5px; }
+.flow-node small { display: block; font-size: 11px; color: var(--p-muted); margin-top: 3px; }
+.flow-node.changed { border-color: rgba(185,105,5,.4); background: var(--p-orange-soft); }
+.flow-node.changed b { color: var(--p-orange); }
+.flow-arrow { display: grid; place-items: center; color: var(--p-line-strong); font-size: 13px; }
+.flow-proof { margin-top: 12px; font-size: 12px; color: var(--p-muted); display: flex; gap: 8px; align-items: baseline; }
+.flow-proof b { color: var(--p-ink); }
+
+/* ===== 注释标记 ===== */
+.note-pin { position: absolute; width: 17px; height: 17px; border-radius: 50%; background: var(--p-ink); color: #fff; font-size: 10px; font-weight: 800; display: inline-grid; place-items: center; cursor: help; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.2); z-index: 5; }
+.rel { position: relative; }
+
+/* ===== 设计说明卡 ===== */
+.moves { margin-top: 26px; display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.move { background: #fff; border: 1px solid var(--p-line); border-radius: 12px; padding: 15px 17px; }
+.move .no { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--p-ink); color: #fff; font-size: 11px; font-weight: 800; }
+.move h3 { margin: 9px 0 5px; font-size: 13.5px; }
+.move p { margin: 0; font-size: 12.5px; color: var(--p-muted); line-height: 1.65; }
+.move p b { color: var(--p-ink); }
+.section-title { margin: 34px 0 14px; font-size: 15px; display: flex; align-items: center; gap: 10px; }
+.section-title::after { content: ''; flex: 1; height: 1px; background: var(--p-line); }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="demo-top">
+    <div>
+      <h1>运行记录详情 · V2（保留标签）</h1>
+      <p class="sub">标签导航保留不动；改的是标签以外的东西：身份压成两行、结论常驻在标签上方（原「概览」标签不再单独存在）、账户横条变为一颗胶囊、标签顺序按因果排列。悬停数字圆点看每处理由。</p>
+    </div>
+    <span class="demo-tag">演示页 V2 · 未接入原型</span>
+  </div>
+
+  <div class="frame">
+    <p class="frame-label">RUN RECORD / 标签保留版</p>
+    <div class="ledger">
+      <aside class="index-mock">
+        <h4>阶段运行索引</h4>
+        <p class="hint">选中即定位，右侧不再重复身份信息</p>
+        <button class="index-item on"><span class="index-dot prod"></span><span class="index-copy"><span>生产运行 · 今天 09:30</span><b>候选信号生成</b><small>SR-20260901-0930</small></span></button>
+        <button class="index-item"><span class="index-dot prod"></span><span class="index-copy"><span>生产运行 · 今天 08:00</span><b>市场环境扫描</b><small>SR-20260901-0800</small></span></button>
+        <button class="index-item"><span class="index-dot prod"></span><span class="index-copy"><span>生产运行 · 昨天 16:00</span><b>运行结果复核</b><small>SR-20260831-1600</small></span></button>
+        <button class="index-item"><span class="index-dot prod"></span><span class="index-copy"><span>生产运行 · 昨天 09:30</span><b>候选信号生成</b><small>SR-20260831-0930</small></span></button>
+        <button class="index-item"><span class="index-dot exp"></span><span class="index-copy"><span>验证实验 · 8月31日</span><b>候选信号生成</b><small>SR-EXP-…-B</small></span></button>
+      </aside>
+
+      <div class="dossier">
+        <!-- ① 文档头 -->
+        <header class="doc-head rel" id="area-1">
+          <span class="note-pin" style="left:0;top:20px" title="① 身份从「面板 + 展开按钮 + 四格事实」压成两行常驻文字：主行回答“这是谁”，副行回答“它属于哪”。会话名是下划线链接，点击切到「按交易会话」视图。">1</span>
+          <div class="doc-line">
+            <span class="kind-tag">生产运行</span>
+            <span class="doc-id">SR-20260901-0930</span>
+            <span class="doc-sep">·</span>
+            <span class="doc-stage">候选信号生成</span>
+            <span class="doc-sep">·</span>
+            <span class="doc-status"><i></i>完成</span>
+            <span class="doc-time">今天 09:30 · 耗时 2 分 46 秒</span>
+            <span class="doc-actions"><button class="btn-compare">⇄ 对比另一版本</button></span>
+          </div>
+          <div class="doc-meta">
+            <span>策略快照 <b>发布版 v1.4</b></span><span class="dot">·</span>
+            <span>交易会话 <button class="session-link"><b>9 月 1 日 · 趋势主账户</b></button></span><span class="dot">·</span>
+            <span>触发 <b>自动计划 09:30</b></span>
+            <span class="lock" style="margin-left:auto">🔒 记录不可修改</span>
+          </div>
+        </header>
+
+        <!-- ② 结论 Hero（常驻） -->
+        <section class="hero rel">
+          <span class="note-pin" style="right:14px;top:14px" title="② 「概览」标签取消：它的结论句升为常驻区，不管切到哪个标签都在；三个数字从右侧竖卡改为结论下的一行横排。原来概览里的会话时间线、产物预览各自回到自己的标签，不再重复。">2</span>
+          <span class="eyebrow">阶段结论</span>
+          <h2>找到 4 个候选标的，成交 1 条模拟订单</h2>
+          <p class="aside">此处为阶段摘要；完整分析在「输出与产物」的证据文件里。</p>
+          <div class="hero-row">
+            <span class="stat"><b>1</b><span>模型调用</span></span>
+            <span class="hero-divider"></span>
+            <span class="stat"><b>8</b><span>工具调用 · 响应封存</span></span>
+            <span class="hero-divider"></span>
+            <span class="stat"><b>3</b><span>产物文件</span></span>
+            <button class="account-link" onclick="setTab('account')"><i></i>已写入模拟账户 · 1 条订单<span style="margin-left:2px">→</span></button>
+          </div>
+        </section>
+
+        <!-- ③ 标签栏（因果顺序） -->
+        <nav class="tabbar rel" aria-label="阶段运行详情">
+          <span class="note-pin" style="right:0;top:-9px" title="③ 标签保留，但顺序即因果：输入 → 轨迹 → 产物 → 账户，读的顺序就是这条记录发生的顺序。「概览」已并入上方常驻区，五个标签变四个，每个标签只装一类信息。">3</span>
+          <button class="on" data-tab="input" onclick="setTab('input')"><span class="tab-no">01</span>输入上下文</button>
+          <button data-tab="trace" onclick="setTab('trace')"><span class="tab-no">02</span>执行轨迹<span class="cnt">4</span></button>
+          <button data-tab="output" onclick="setTab('output')"><span class="tab-no">03</span>输出与产物<span class="cnt">5</span></button>
+          <button data-tab="account" onclick="setTab('account')"><span class="tab-no">04</span>账户影响</button>
+        </nav>
+
+        <div class="tabpane show" data-pane="input">
+          <div class="ctx-flow">
+            <span class="box">任务</span><span class="arr">+</span>
+            <span class="box">材料</span><span class="arr">+</span>
+            <span class="box">规则</span><span class="arr">＝</span>
+            <span class="box frozen">装配冻结 CTX-20260901-0930</span>
+            <span class="arr">→</span>
+            <span>开工后不可改写</span>
+          </div>
+
+          <div class="ctx-group">
+            <div class="ctx-group-head"><b>任务</b><span>这次要它做什么</span><span class="cnt">1 项</span></div>
+            <div class="ctx-group-body single">
+              <div class="kv"><dt>任务参数</dt><dd>关注板块：新能源、半导体<small>由用户、触发计划或上游阶段明确提供</small></dd></div>
+            </div>
+          </div>
+
+          <div class="ctx-group">
+            <div class="ctx-group-head"><b>材料</b><span>它能看到什么</span><span class="cnt">4 项</span></div>
+            <div class="ctx-group-body">
+              <div class="kv"><dt>数据来源</dt><dd>回放 2026-09-01 交易日<small>不是当天实时行情；输入整体取自这一天的案例快照，两次运行看到的是同一个世界</small></dd></div>
+              <div class="kv"><dt>数据截止</dt><dd>09:29<small>只能看到这一刻之前的行情与资讯，之后发生的事不可见——防止用“未来的数据”做“当时的判断”</small></dd></div>
+              <div class="kv"><dt>账户快照</dt><dd>趋势主账户<small>只读模式 · 开工前一瞬的持仓与资金</small></dd></div>
+              <div class="kv"><dt>前序阶段产物</dt><dd><button class="up-link">SR-20260901-0800 ↗</button><small>来自「市场环境扫描」的输出 · 点击打开那条运行记录</small></dd></div>
+            </div>
+          </div>
+
+          <div class="ctx-group">
+            <div class="ctx-group-head"><b>规则</b><span>它按哪套做</span><span class="cnt">2 项</span></div>
+            <div class="ctx-group-body">
+              <div class="kv"><dt>执行策略</dt><dd>发布版 v1.4<small>提示词与工具说明已随快照保存</small></dd></div>
+              <div class="kv"><dt>变量覆盖</dt><dd>无<small>测试时可覆盖个别变量，其余保持原值</small></dd></div>
+            </div>
+          </div>
+
+          <div class="repro"><b>可以复现本条运行</b>平台会按这份装配清单加载完全相同的输入；人工修改任何一项都会形成新的派生编号。对比实验重跑时，复用的正是这份冻结上下文。<button class="link-btn">查看原始 JSON ↗</button></div>
+        </div>
+
+        <div class="tabpane" data-pane="trace">
+          <p class="pane-note">按顺序保存系统事件、模型消息、工具调用和纪律检查 · 4 个事件，全部成功</p>
+          <div class="trace-list">
+            <div class="trace-row"><time>09:30:02</time><span class="trace-kind system">系统</span><span><b>加载冻结上下文</b> <small>CTX-20260901-0930 · 校验通过</small></span><span class="ok">✓</span></div>
+            <div class="trace-row"><time>09:30:05</time><span class="trace-kind model">模型</span><span><b>初筛 12 只标的</b> <small>输出结构化候选，含理由与置信度</small></span><span class="ok">✓</span></div>
+            <div class="trace-row"><time>09:31:18</time><span class="trace-kind tool">工具</span><span><b>行情与资讯核验 ×8</b> <small>逐条核对候选标的的量价与公告</small></span><span class="ok">✓</span></div>
+            <div class="trace-row"><time>09:32:44</time><span class="trace-kind guard">纪律</span><span><b>仓位与频率检查通过</b> <small>1 条订单未触发任何纪律线</small></span><span class="ok">✓</span></div>
+          </div>
+        </div>
+
+        <div class="tabpane" data-pane="output">
+          <p class="pane-note">结构化输出供后续阶段和账户动作读取；证据文件是完整分析的所在地。</p>
+          <table class="out-table">
+            <thead><tr><th>结构化输出</th><th>值或摘要</th><th>类型</th></tr></thead>
+            <tbody>
+              <tr><td class="name">候选标的清单</td><td>4 只：阳光电源、隆基绿能、中芯国际、北方华创</td><td class="type">list</td></tr>
+              <tr><td class="name">信号触发标记</td><td>2 只触发入场条件，2 只继续观察</td><td class="type">flag</td></tr>
+            </tbody>
+          </table>
+          <p class="subhead">产物文件 · 3 份</p>
+          <div class="art-row"><span class="art-ic">▦</span><span><b>候选标的清单.xlsx</b> · 4 行 × 12 列</span><small>218 KB</small></div>
+          <div class="art-row"><span class="art-ic">{ }</span><span><b>信号证据包.json</b> · 每条候选的完整证据链</span><small>96 KB</small></div>
+          <div class="art-row"><span class="art-ic">≡</span><span><b>模型判断原文.md</b> · 未删节的推理记录</span><small>41 KB</small></div>
+        </div>
+
+        <div class="tabpane" data-pane="account">
+          <p class="pane-note">账户写入只属于这条阶段运行，不由交易会话统一承担。</p>
+          <div class="flow">
+            <div class="flow-node"><span>运行前</span><b>趋势主账户</b><small>只读快照</small></div>
+            <div class="flow-arrow">→</div>
+            <div class="flow-node"><span>本阶段行为</span><b>提交并成交 1 条模拟订单</b><small>生成订单后经人工确认成交</small></div>
+            <div class="flow-arrow">→</div>
+            <div class="flow-node changed"><span>运行后</span><b>资金与持仓已更新</b><small>订单来源 = SR-20260901-0930</small></div>
+          </div>
+          <div class="flow-proof"><b>双向可追溯</b>账户交割记录保存系统、版本与运行编号，可以反向打开本记录。</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <h2 class="section-title">这版改了什么、没改什么</h2>
+  <div class="moves">
+    <div class="move"><span class="no">1</span><h3>身份压成两行</h3><p>「展开概况」按钮和四格事实表取消。主行回答<b>这是谁</b>，副行回答<b>它属于哪</b>，会话名点击直达「按交易会话」视图。少一次点击，少一个面板框。</p></div>
+    <div class="move"><span class="no">2</span><h3>结论常驻，概览标签删除</h3><p>概览标签和另外四个各有重复。它的结论句升为标签上方<b>常驻区</b>（切到任何标签都看得见），数字改为一行横排；会话时间线、产物预览回到各自标签。</p></div>
+    <div class="move"><span class="no">3</span><h3>标签保留，顺序即因果</h3><p>标签导航<b>原样保留</b>，但按「输入 → 轨迹 → 产物 → 账户」排列，编号写进标签。五个变四个，每个标签只装一类信息，读的顺序就是记录发生的顺序。</p></div>
+    <div class="move"><span class="no">4</span><h3>账户横条 → 胶囊</h3><p>悬浮在头部和标签之间的橙色横条取消，变成结论区右侧一颗<b>状态胶囊</b>，点击切到「账户影响」标签。信息只出现一次，位置在因果链末端。</p></div>
+    <div class="move"><span class="no">5</span><h3>每类信息一个家</h3><p>现在产物出现在 3 处、会话 3 处、策略快照 3 处。这版之后<b>一类信息一个家</b>：结论区只留数量，完整内容住在自己的标签里，重复全部消失。</p></div>
+    <div class="move"><span class="no">6</span><h3>一条对齐规则管全页</h3><p>所有行坐同一条基线：标签 12px 灰、数值 13px 深色、数字用等宽字体；状态统一「圆点 + 文字」。不再有胶囊、图标、文字三种高度混排造成的错位感。</p></div>
+  </div>
+</div>
+
+<script>
+function setTab(name) {
+  document.querySelectorAll('.tabbar button').forEach(btn => btn.classList.toggle('on', btn.dataset.tab === name));
+  document.querySelectorAll('.tabpane').forEach(pane => pane.classList.toggle('show', pane.dataset.pane === name));
+}
+</script>
+</body>
+</html>

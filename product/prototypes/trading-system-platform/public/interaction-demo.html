@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>交互优化演示 · 策略试跑 / 运行记录</title>
+<style>
+  :root {
+    --blue: #2457d6; --blue-soft: #eaf0ff; --ink: #16202b; --ink-2: #3d4854;
+    --muted: #59636f; --soft: #67717f; --line: #e4e8ee; --line-2: #d3dae3;
+    --bg: #f4f6f9; --card: #fff; --green: #12805c; --green-soft: #e7f5ef;
+    --orange: #b45309; --orange-soft: #fef3c7;
+    --r-lg: 12px; --r-md: 8px; --r-sm: 6px;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif; background: var(--bg); color: var(--ink); font-size: 13px; line-height: 1.6; padding: 28px 20px 80px; }
+  .wrap { max-width: 1060px; margin: 0 auto; }
+  .page-head { margin-bottom: 26px; }
+  .page-head h1 { font-size: 20px; margin-bottom: 6px; }
+  .page-head p { color: var(--muted); font-size: 13px; }
+  .page-head .pill { display: inline-block; margin-left: 8px; padding: 2px 10px; border-radius: 999px; background: var(--orange-soft); color: var(--orange); font-size: 11px; font-weight: 700; vertical-align: 2px; }
+
+  section.demo { margin-bottom: 44px; }
+  .demo-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 4px; }
+  .demo-head h2 { font-size: 16px; }
+  .demo-sub { color: var(--muted); margin-bottom: 14px; }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-bottom: 14px; padding: 10px 14px; background: #fff; border: 1px solid var(--line); border-radius: var(--r-md); font-size: 12px; color: var(--ink-2); }
+  .legend b.num { color: var(--blue); }
+
+  .num-badge { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--blue); color: #fff; font-size: 11px; font-weight: 700; vertical-align: 3px; margin-left: 6px; cursor: help; }
+
+  .stage { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-lg); padding: 18px; }
+  button { font-family: inherit; cursor: pointer; }
+
+  /* ============ 演示 A：策略试跑 ============ */
+  .trial-grid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 14px; align-items: start; }
+  .cfg-section { border: 1px solid var(--line); border-radius: var(--r-md); padding: 14px; margin-bottom: 12px; transition: box-shadow .3s, border-color .3s; }
+  .cfg-section.flash { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(36,87,214,.15); }
+  .cfg-label { font-size: 11px; font-weight: 700; color: var(--soft); letter-spacing: .08em; margin-bottom: 10px; }
+  .cards2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .mode-card { border: 1px solid var(--line-2); border-radius: var(--r-md); padding: 10px 12px; background: #fff; text-align: left; min-height: 62px; }
+  .mode-card b { display: block; font-size: 13px; }
+  .mode-card small { color: var(--soft); font-size: 12px; }
+  .mode-card.on { border-color: #9db3e9; background: #f7f9ff; box-shadow: inset 0 0 0 1px #e3eafb; color: var(--blue); }
+  .track { display: flex; gap: 8px; margin-top: 10px; }
+  .node { flex: 1; border: 1px solid var(--line-2); border-radius: var(--r-md); padding: 8px 10px; position: relative; min-height: 56px; }
+  .node .no { font-family: "SF Mono", Menlo, monospace; font-size: 11px; color: var(--soft); }
+  .node b { display: block; font-size: 12.5px; }
+  .node .badge { position: absolute; right: 8px; bottom: 8px; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+  .node .badge.draft { background: var(--orange-soft); color: var(--orange); }
+  .node .badge.same { background: #eef1f5; color: var(--soft); font-weight: 500; }
+  .snap-row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .snap { border: 1px solid var(--line-2); border-radius: var(--r-md); padding: 8px 12px; background: #fff; text-align: left; }
+  .snap b { display: block; font-size: 12.5px; }
+  .snap small { color: var(--soft); font-size: 11.5px; }
+  .snap.on { border-color: #9db3e9; background: #f7f9ff; color: var(--blue); }
+  .src-tabs { display: flex; gap: 8px; }
+  .src-tab { flex: 1; border: 1px solid var(--line-2); border-radius: var(--r-md); padding: 9px 12px; background: #fff; text-align: left; }
+  .src-tab b { font-size: 12.5px; }
+  .src-tab.on { border-color: #9db3e9; background: #f7f9ff; color: var(--blue); }
+
+  .console { position: sticky; top: 12px; border: 1px solid #c9d7f5; border-radius: var(--r-lg); background: linear-gradient(180deg,#fbfcff,#fff 70%); box-shadow: 0 10px 32px rgba(36,87,214,.08); padding: 14px; }
+  .console h4 { font-size: 13px; margin-bottom: 2px; }
+  .console .state-line { font-size: 12px; color: var(--soft); margin-bottom: 10px; }
+  .ck-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 9px; border-radius: var(--r-sm); border: 1px solid transparent; width: 100%; background: transparent; text-align: left; }
+  .ck-row:hover { background: #f4f7ff; border-color: #e3eafb; }
+  .ck-row dt { color: var(--soft); font-size: 12px; }
+  .ck-row dd { font-size: 12.5px; font-weight: 600; color: var(--ink); text-align: right; }
+  .ck-row .edited { color: var(--blue); }
+  .run-btn { width: 100%; height: 44px; margin-top: 10px; border: 0; border-radius: 10px; background: linear-gradient(180deg,#3d6de2,#2457d6); color: #fff; font-size: 14px; font-weight: 700; box-shadow: 0 8px 22px rgba(36,87,214,.28); }
+  .run-btn:disabled { opacity: .6; }
+  .console .hint { font-size: 11.5px; color: var(--soft); text-align: center; margin-top: 8px; }
+
+  .cfg-strip { display: none; align-items: center; gap: 10px; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--r-md); background: #f7f9fc; margin-bottom: 12px; }
+  .cfg-strip.show { display: flex; }
+  .cfg-strip b { font-size: 12.5px; }
+  .cfg-strip .edit { margin-left: auto; border: 1px solid var(--line-2); background: #fff; border-radius: var(--r-sm); padding: 5px 10px; font-size: 12px; }
+
+  .result { display: none; border: 1px solid #b8dacd; border-radius: var(--r-lg); background: #f7fcfa; padding: 18px; position: relative; }
+  .result.show { display: block; }
+  .result.stale::after { content: ''; position: absolute; inset: 0; border-radius: var(--r-lg); background: rgba(244,246,249,.82); backdrop-filter: blur(1px); }
+  .stale-tip { display: none; position: absolute; left: 50%; top: 42%; transform: translate(-50%,-50%); z-index: 2; text-align: center; }
+  .result.stale .stale-tip { display: block; }
+  .stale-tip p { font-size: 13px; font-weight: 700; margin-bottom: 10px; color: var(--ink-2); }
+  .result h3 { font-size: 15px; margin: 4px 0 6px; }
+  .result .meta { color: var(--soft); font-size: 12.5px; }
+  .result .kpis { display: flex; gap: 20px; margin: 14px 0; }
+  .result .kpis b { font-size: 19px; display: block; }
+  .result .kpis small { color: var(--soft); font-size: 11.5px; }
+  .result .primary { border: 0; border-radius: 9px; background: var(--blue); color: #fff; padding: 10px 18px; font-size: 13px; font-weight: 700; }
+  .result .as-link { border: 0; background: none; color: var(--soft); font-size: 12.5px; text-decoration: underline; text-underline-offset: 3px; margin-left: 12px; }
+  .progress { height: 5px; border-radius: 999px; background: #e4e8ee; overflow: hidden; margin: 12px 0; }
+  .progress i { display: block; height: 100%; width: 0; background: var(--blue); transition: width 1.1s ease; }
+
+  /* ============ 演示 B：运行记录 ============ */
+  .ab-toggle { display: inline-flex; border: 1px solid var(--line-2); border-radius: 9px; overflow: hidden; margin-bottom: 12px; }
+  .ab-toggle button { border: 0; padding: 7px 14px; background: #fff; font-size: 12.5px; }
+  .ab-toggle button.on { background: var(--blue); color: #fff; font-weight: 700; }
+  .cmp-banner { display: none; align-items: center; gap: 10px; padding: 9px 14px; margin-bottom: 12px; border: 1px solid #b8dacd; background: #f0faf5; border-radius: var(--r-md); font-size: 12.5px; }
+  .cmp-banner.show { display: flex; }
+  .cmp-banner b { color: var(--green); }
+  .cmp-banner .x { margin-left: auto; border: 0; background: none; color: var(--soft); font-size: 15px; }
+  .rec-grid { display: grid; grid-template-columns: 300px minmax(0,1fr); gap: 14px; align-items: start; }
+  .rec-list { border: 1px solid var(--line); border-radius: var(--r-lg); background: #fff; overflow: hidden; }
+  .rec-list .lh { padding: 12px 14px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--soft); }
+  .rec-list button.row { display: flex; gap: 10px; align-items: center; width: 100%; padding: 11px 14px; border: 0; border-bottom: 1px solid #f0f2f5; background: #fff; text-align: left; }
+  .rec-list button.row:last-child { border-bottom: 0; }
+  .rec-list button.row.on { background: #f5f8ff; box-shadow: inset 3px 0 0 var(--blue); }
+  .kind { flex: 0 0 auto; width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; font-size: 12px; }
+  .kind.trial { background: var(--blue-soft); color: var(--blue); }
+  .kind.prod { background: #eef1f5; color: var(--soft); }
+  .kind.exp { background: var(--orange-soft); color: var(--orange); }
+  .row .main { min-width: 0; flex: 1; }
+  .row .main em { font-style: normal; font-size: 11px; color: var(--soft); }
+  .row .main b { display: block; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pair-chip { display: none; flex: 0 0 auto; border: 1px solid #cfe6dc; background: #f0faf5; color: var(--green); border-radius: 999px; font-size: 10.5px; padding: 1px 7px; }
+  .pair-chip.show { display: inline-block; }
+  .rec-detail { border: 1px solid #line; border: 1px solid #c9d7f5; border-radius: var(--r-lg); background: #fff; padding: 16px; box-shadow: 0 8px 26px rgba(36,87,214,.05); }
+  .rec-id { font-family: "SF Mono", Menlo, monospace; font-size: 12px; color: var(--soft); }
+  .rec-detail h3 { font-size: 15px; margin: 2px 0; }
+  .rec-detail .sub { color: var(--soft); font-size: 12px; margin-bottom: 12px; }
+  .cmp-btn { border: 1px solid var(--line-2); border-radius: 8px; background: #fff; padding: 6px 12px; font-size: 12.5px; float: right; }
+  .cmp-btn:hover { border-color: var(--blue); color: var(--blue); }
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 12px; }
+  .tabs button { border: 0; background: none; padding: 7px 12px; font-size: 12.5px; color: var(--soft); border-radius: 8px 8px 0 0; }
+  .tabs button.on { color: var(--blue); font-weight: 700; box-shadow: inset 0 -2px 0 var(--blue); }
+  .tab-body { min-height: 150px; color: var(--ink-2); }
+  .tab-body .fact-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .tab-body .fact { border: 1px solid var(--line); border-radius: var(--r-md); padding: 10px 12px; }
+  .tab-body .fact span { font-size: 11px; color: var(--soft); display: block; }
+  .tab-body .fact b { font-size: 12.5px; }
+  .kbd-hint { margin-top: 10px; font-size: 11.5px; color: var(--soft); }
+  kbd { border: 1px solid var(--line-2); border-bottom-width: 2px; border-radius: 5px; padding: 0 6px; font-size: 11px; background: #fff; font-family: inherit; }
+  .note-strip { margin-top: 12px; padding: 9px 12px; border-radius: var(--r-md); background: var(--blue-soft); color: var(--ink-2); font-size: 12px; display: none; }
+  .note-strip.show { display: block; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="page-head">
+    <h1>交互优化演示<span class="pill">独立演示页 · 未修改原型</span></h1>
+    <p>把上一轮说的抽象问题做成了可以亲手点的对比。蓝色小圆号 ① ② ③…对应我上一条消息里的编号。感受完告诉我哪些要做。</p>
+  </div>
+
+  <!-- ================= 演示 A ================= -->
+  <section class="demo">
+    <div class="demo-head"><h2>演示 A · 策略试跑：从"填表单"变成"工作台"</h2></div>
+    <p class="demo-sub">按下面 ①→⑥ 的顺序玩一遍，对比你现在用的原型。</p>
+    <div class="legend">
+      <span><b class="num">①</b> 右侧清单每行可点 → 滚动并高亮对应配置区（收据变控制台）</span>
+      <span><b class="num">②</b> 点"开始试跑" → 配置折叠成一条横幅，结果接管视口</span>
+      <span><b class="num">③</b> 点"修改配置" → 旧结果盖"已过期"蒙层，而不是消失</span>
+      <span><b class="num">④</b> 切换左侧快照 → 阶段徽章跟着变（草稿已改 ↔ 与 v1.4 一致）</span>
+      <span><b class="num">⑥</b> 完成态只有一个蓝色主按钮，其余是文字链接</span>
+    </div>
+
+    <div class="stage">
+      <div class="cfg-strip" id="cfgStrip">
+        <b>本次配置：当前阶段 · 候选信号生成 · <span id="stripSnap">当前工作草稿</span> · 无覆盖</b>
+        <button class="edit" id="editCfg">修改配置</button>
+      </div>
+
+      <div class="trial-grid">
+        <div id="cfgArea">
+          <div class="cfg-section" id="secScope">
+            <div class="cfg-label">范围<span class="num-badge" title="问题#5：整套模式下节点假禁用">⑤</span></div>
+            <div class="cards2">
+              <button class="mode-card on">当前阶段<small>只运行选中的一个阶段</small></button>
+              <button class="mode-card">整套系统<small>按 01→02→03 顺序立即执行</small></button>
+            </div>
+            <div class="track" id="track"></div>
+          </div>
+          <div class="cfg-section" id="secSnap">
+            <div class="cfg-label">策略快照<span class="num-badge" title="问题#4">④</span></div>
+            <div class="snap-row" id="snapRow"></div>
+          </div>
+          <div class="cfg-section" id="secInput">
+            <div class="cfg-label">测试输入</div>
+            <div class="src-tabs">
+              <button class="src-tab on"><b>从当前数据生成</b><br><small style="color:var(--soft)">点击运行时冻结</small></button>
+              <button class="src-tab"><b>复现历史记录</b><br><small style="color:var(--soft)">加载当时的完整输入</small></button>
+            </div>
+          </div>
+        </div>
+
+        <aside class="console">
+          <h4>本次试跑<span class="num-badge" title="问题#1">①</span></h4>
+          <div class="state-line" id="consoleState">配置已就绪</div>
+          <dl>
+            <button class="ck-row" data-target="secScope"><dt>试跑范围</dt><dd id="ckScope">当前阶段</dd></button>
+            <button class="ck-row" data-target="secSnap"><dt>策略快照<span class="num-badge" title="清单行可点">①</span></dt><dd id="ckSnap" class="edited">当前工作草稿</dd></button>
+            <button class="ck-row" data-target="secInput"><dt>基础上下文</dt><dd>当前数据</dd></button>
+            <button class="ck-row" data-target="secScope"><dt>变量覆盖</dt><dd>无</dd></button>
+          </dl>
+          <button class="run-btn" id="runBtn">开始当前阶段试跑</button>
+          <div class="hint">每个配置区都会随运行冻结</div>
+        </aside>
+      </div>
+
+      <div class="result" id="result">
+        <div class="stale-tip">
+          <p>配置已变更 · 此结果已过期<span class="num-badge" title="问题#3">③</span></p>
+          <button class="run-btn" style="width:auto;padding:10px 22px" id="rerunBtn">重新运行</button>
+        </div>
+        <span class="rec-id" id="resId">SR-DEMO-001</span>
+        <h3 id="resHead">试跑完成 · 候选信号生成</h3>
+        <p class="meta" id="resMeta">当前工作草稿 · 当前数据 · 账户零写入</p>
+        <div class="progress"><i id="progBar"></i></div>
+        <div class="kpis">
+          <div><b>1</b><small>条阶段运行</small></div>
+          <div><b>8</b><small>次工具调用</small></div>
+          <div><b>3</b><small>份产物文件</small></div>
+        </div>
+        <button class="primary">打开运行记录<span class="num-badge" style="background:#fff;color:var(--blue)" title="问题#6：单一主操作">⑥</span></button>
+        <button class="as-link">继续修改策略</button>
+        <button class="as-link">换历史输入再跑</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= 演示 B ================= -->
+  <section class="demo">
+    <div class="demo-head"><h2>演示 B · 运行记录：审计要有"速度感"</h2></div>
+    <p class="demo-sub">先切到"现状模式"翻几条记录，再切回"改进模式"对比；然后用键盘 ↑↓；最后点任意记录的"对比另一版本"。</p>
+    <div class="legend">
+      <span><b class="num">⑧</b> 切换记录<b>保留</b>当前标签（用开关对比现状的"被踢回概览"）</span>
+      <span><b class="num">⑨</b> 对比完成后：两条记录互挂"↔ 对方"链接 + 顶部常驻对比条</span>
+      <span><b class="num">⑩</span> 键盘 ↑ ↓ 直接切换记录</span>
+    </div>
+
+    <div class="stage">
+      <div class="ab-toggle" id="abToggle">
+        <button class="on" data-mode="keep">改进：切换记录保留标签 ⑧</button>
+        <button data-mode="reset">现状：切换记录重置标签</button>
+      </div>
+      <div class="cmp-banner" id="cmpBanner">
+        <b>对比进行中</b> 草稿 vs 发布版 v1.4 · 结论：<b>当前工作草稿更好</b> · CMP-DEMO-041
+        <span class="pair-chip show" style="display:inline">基准 SR-…0930</span>
+        <button class="x" id="cmpClose" title="关闭对比条">×</button>
+      </div>
+      <div class="rec-grid">
+        <div class="rec-list">
+          <div class="lh">阶段运行索引 · 试试 <kbd>↑</kbd> <kbd>↓</kbd> <span class="num-badge" title="问题#10">⑩</span></div>
+          <div id="recRows"></div>
+        </div>
+        <div class="rec-detail">
+          <button class="cmp-btn" id="cmpBtn">对比另一版本</button>
+          <span class="rec-id" id="dId">SR-20260901-0930</span>
+          <h3 id="dStage">候选信号生成</h3>
+          <div class="sub" id="dSub">生产运行 · 发布版 v1.4 · 今天 09:30</div>
+          <div class="tabs" id="dTabs">
+            <button data-tab="overview" class="on">运行概览</button>
+            <button data-tab="input">输入上下文</button>
+            <button data-tab="trace">执行轨迹</button>
+            <button data-tab="output">运行产物</button>
+          </div>
+          <div class="tab-body" id="dBody"></div>
+          <div class="note-strip" id="noteStrip">刚才切换记录时，标签停在"<b id="noteTab">输入上下文</b>"没有跳回"运行概览"——审计时翻十条记录看同一个维度，不用重点一次标签。<span class="num-badge">⑧</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <p style="text-align:center;color:var(--soft);font-size:12px;margin-top:30px">演示页 · 与原型相互独立 · 2026-09-02</p>
+</div>
+
+<script>
+/* ================= 演示 A ================= */
+const stages = [
+  { no: '01', name: '市场环境扫描', draft: false },
+  { no: '02', name: '候选信号生成', draft: true },
+  { no: '03', name: '运行结果复核', draft: true },
+];
+const snaps = [
+  { id: 'draft', label: '当前工作草稿', note: '2 个阶段有修改' },
+  { id: 'v1.4', label: '发布版 v1.4', note: '不可变快照' },
+  { id: 'v1.3', label: '上一发布版 v1.3', note: '用于版本对照' },
+];
+let snap = 'draft';
+let phase = 'config'; // config | running | done | stale
+
+const trackEl = document.getElementById('track');
+const snapRowEl = document.getElementById('snapRow');
+
+function renderTrack() {
+  trackEl.innerHTML = stages.map(s => `
+    <div class="node">
+      <span class="no">${s.no}</span><b>${s.name}</b>
+      <span class="badge ${snap === 'draft' ? (s.draft ? 'draft' : 'same') : 'same'}">${
+        snap === 'draft' ? (s.draft ? '草稿已改' : '与草稿一致') : '与 ' + (snap === 'v1.4' ? 'v1.4' : 'v1.3') + ' 一致'
+      }</span>
+    </div>`).join('');
+}
+function renderSnaps() {
+  snapRowEl.innerHTML = snaps.map(s => `
+    <button class="snap ${snap === s.id ? 'on' : ''}" data-snap="${s.id}">
+      <b>${s.label}</b><small>${s.note}</small>
+    </button>`).join('');
+}
+snapRowEl.addEventListener('click', e => {
+  const btn = e.target.closest('[data-snap]');
+  if (!btn || phase === 'running') return;
+  snap = btn.dataset.snap;
+  renderSnaps(); renderTrack();
+  document.getElementById('ckSnap').textContent = snaps.find(s => s.id === snap).label;
+  document.getElementById('stripSnap').textContent = snaps.find(s => s.id === snap).label;
+  document.getElementById('ckSnap').classList.toggle('edited', snap === 'draft');
+  if (phase === 'done') setPhase('stale');
+});
+
+/* ① 清单行可点 → 高亮配置区 */
+document.querySelectorAll('.ck-row').forEach(row => {
+  row.addEventListener('click', () => {
+    if (phase === 'running') return;
+    if (phase !== 'config') expandCfg();
+    const sec = document.getElementById(row.dataset.target);
+    sec.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    sec.classList.add('flash');
+    setTimeout(() => sec.classList.remove('flash'), 900);
+  });
+});
+
+function collapseCfg() {
+  document.getElementById('cfgArea').style.display = 'none';
+  document.getElementById('cfgStrip').classList.add('show');
+}
+function expandCfg() {
+  if (phase === 'done' || phase === 'stale') setPhase('stale');
+  document.getElementById('cfgArea').style.display = '';
+  document.getElementById('cfgStrip').classList.remove('show');
+}
+document.getElementById('editCfg').addEventListener('click', expandCfg);
+document.getElementById('rerunBtn').addEventListener('click', () => startRun());
+
+function setPhase(p) {
+  phase = p;
+  const res = document.getElementById('result');
+  const state = document.getElementById('consoleState');
+  const btn = document.getElementById('runBtn');
+  res.classList.toggle('show', p === 'done' || p === 'running' || p === 'stale');
+  res.classList.toggle('stale', p === 'stale');
+  if (p === 'config') { state.textContent = '配置已就绪'; btn.disabled = false; btn.textContent = '开始当前阶段试跑'; }
+  if (p === 'running') { state.textContent = '正在执行…'; btn.disabled = true; btn.textContent = '正在试跑'; }
+  if (p === 'done') { state.textContent = '执行完成'; btn.disabled = false; btn.textContent = '用当前配置再跑一次'; }
+  if (p === 'stale') { state.textContent = '配置已变更'; btn.disabled = false; btn.textContent = '重新运行'; }
+}
+
+function startRun() {
+  setPhase('running');
+  collapseCfg(); /* ② */
+  const bar = document.getElementById('progBar');
+  bar.style.width = '0';
+  requestAnimationFrame(() => { bar.style.width = '30%'; });
+  setTimeout(() => { bar.style.width = '100%'; }, 300);
+  setTimeout(() => {
+    document.getElementById('resId').textContent = 'SR-DEMO-' + String(Math.floor(Math.random() * 900) + 100);
+    document.getElementById('resHead').textContent = '试跑完成 · 候选信号生成';
+    document.getElementById('resMeta').textContent = snaps.find(s => s.id === snap).label + ' · 当前数据 · 账户零写入';
+    setPhase('done');
+    document.getElementById('result').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, 1400);
+}
+document.getElementById('runBtn').addEventListener('click', startRun);
+renderTrack(); renderSnaps();
+
+/* ================= 演示 B ================= */
+const recs = [
+  { id: 'SR-20260901-0930', stage: '候选信号生成', kind: 'prod', kindName: '生产', sub: '生产运行 · 发布版 v1.4 · 今天 09:30',
+    overview: '找到 4 个候选标的，成交 1 条模拟订单。', input: '任务参数：无 · 账户快照：趋势主账户 · 数据截至 09:30:00', trace: '4 个事件：冻结上下文 → 执行策略 → 8 次工具调用 → 纪律检查通过', output: '3 份产物：候选标的清单.xlsx · 信号证据包.json · 订单建议.json' },
+  { id: 'SR-20260901-0800', stage: '市场环境扫描', kind: 'prod', kindName: '生产', sub: '生产运行 · 发布版 v1.4 · 今天 08:00',
+    overview: '市场环境偏强，但量能确认仍不足。', input: '任务参数：无 · 不读取账户 · 数据截至 08:00:00', trace: '4 个事件：冻结上下文 → 执行策略 → 7 次工具调用 → 纪律检查通过', output: '5 份产物：盘前市场全景.md · 板块强弱排名.xlsx · …' },
+  { id: 'SR-20260831-1600', stage: '运行结果复核', kind: 'prod', kindName: '生产', sub: '生产运行 · 发布版 v1.4 · 昨天 16:00',
+    overview: '发现 1 项执行偏差，形成 2 条改进建议。', input: '当日持仓与成交完整 · 数据截至 15:00:00', trace: '4 个事件：冻结上下文 → 执行策略 → 4 次工具调用 → 纪律检查通过', output: '3 份产物：运行复核报告.md · 偏差明细.xlsx · 改进建议.json' },
+  { id: 'SR-20260831-0930', stage: '候选信号生成', kind: 'prod', kindName: '生产', sub: '生产运行 · 发布版 v1.4 · 昨天 09:30',
+    overview: '生成 3 个候选标的，没有提交订单。', input: '任务参数：无 · 账户快照：趋势主账户 · 数据截至 09:30:00', trace: '4 个事件 · 8 次工具调用 · 证据不足自动结束', output: '3 份产物：候选标的清单.xlsx · …' },
+  { id: 'SR-20260831-0800', stage: '市场环境扫描', kind: 'prod', kindName: '生产', sub: '生产运行 · 发布版 v1.4 · 昨天 08:00',
+    overview: '市场震荡偏弱，保留低仓位观察。', input: '不读取账户 · 数据截至 08:00:00', trace: '4 个事件 · 7 次工具调用', output: '5 份产物 · 证据索引完整' },
+];
+let selected = 0, tab = 'overview', resetMode = false, cmp = null;
+
+const rowsEl = document.getElementById('recRows');
+function renderRows() {
+  rowsEl.innerHTML = recs.map((r, i) => `
+    <button class="row ${i === selected ? 'on' : ''}" data-i="${i}">
+      <span class="kind ${r.kind}">${r.kind === 'exp' ? '比' : r.kind === 'trial' ? '试' : '线'}</span>
+      <span class="main"><em>${r.id}</em><b>${r.stage}</b></span>
+      ${cmp && (cmp.base === r.id || cmp.rerun === r.id)
+        ? `<span class="pair-chip show" data-jump="${cmp.base === r.id ? recs.findIndex(x => x.id === cmp.rerun) : recs.findIndex(x => x.id === cmp.base)}">↔ 对方</span>` : ''}
+    </button>`).join('');
+}
+function renderDetail() {
+  const r = recs[selected];
+  document.getElementById('dId').textContent = r.id;
+  document.getElementById('dStage').textContent = r.stage;
+  document.getElementById('dSub').textContent = r.sub;
+  document.querySelectorAll('#dTabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+  const map = { overview: r.overview, input: r.input, trace: r.trace, output: r.output };
+  const label = { overview: '阶段摘要', input: '运行前上下文', trace: '执行轨迹', output: '运行产物' }[tab];
+  document.getElementById('dBody').innerHTML = `
+    <div class="fact-grid">
+      <div class="fact"><span>${label}</span><b>${map[tab]}</b></div>
+      <div class="fact"><span>提示</span><b>${resetMode ? '（现状模式）切记录会被踢回"运行概览"' : '切换记录时此标签保持不变'}</b></div>
+    </div>`;
+  document.getElementById('noteTab').textContent = document.querySelector('#dTabs button.on').textContent;
+  document.getElementById('noteStrip').classList.toggle('show', !resetMode && tab !== 'overview');
+}
+function select(i) {
+  selected = Math.max(0, Math.min(recs.length - 1, i));
+  if (resetMode) tab = 'overview';
+  renderRows(); renderDetail();
+}
+rowsEl.addEventListener('click', e => {
+  const chip = e.target.closest('[data-jump]');
+  if (chip) { select(Number(chip.dataset.jump)); return; }
+  const row = e.target.closest('[data-i]');
+  if (row) select(Number(row.dataset.i));
+});
+document.getElementById('dTabs').addEventListener('click', e => {
+  const b = e.target.closest('[data-tab]');
+  if (!b) return;
+  tab = b.dataset.tab;
+  renderDetail();
+});
+document.getElementById('abToggle').addEventListener('click', e => {
+  const b = e.target.closest('[data-mode]');
+  if (!b) return;
+  resetMode = b.dataset.mode === 'reset';
+  document.querySelectorAll('#abToggle button').forEach(x => x.classList.toggle('on', x === b));
+  renderDetail();
+});
+/* ⑩ 键盘导航 */
+document.addEventListener('keydown', e => {
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+  if (!document.getElementById('recRows').getBoundingClientRect().top < 0) {} // 演示页全局可用
+  e.preventDefault();
+  select(selected + (e.key === 'ArrowDown' ? 1 : -1));
+});
+/* ⑨ 对比 */
+document.getElementById('cmpBtn').addEventListener('click', () => {
+  const base = recs[selected];
+  const rerun = { id: 'SR-CMP-DEMO-041', stage: base.stage + '（重跑）', kind: 'exp', kindName: '比',
+    sub: '验证实验 · 当前工作草稿 · 刚刚',
+    overview: '输出更谨慎：证据不足的位置改为观察。', input: '与基准运行完全一致，无覆盖', trace: '5 次工具调用 · 全部封存', output: '3 份产物 · 与基准可逐项对照' };
+  const idx = selected + 1;
+  recs.splice(idx, 0, rerun);
+  cmp = { base: base.id, rerun: rerun.id };
+  document.getElementById('cmpBanner').classList.add('show');
+  select(idx);
+});
+document.getElementById('cmpClose').addEventListener('click', () => {
+  document.getElementById('cmpBanner').classList.remove('show');
+  cmp = null;
+  renderRows();
+});
+renderRows(); renderDetail();
+</script>
+</body>
+</html>
