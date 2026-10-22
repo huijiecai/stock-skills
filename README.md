@@ -5,6 +5,8 @@
 >
 > **AI 接手须读**：本文件是项目级入口，任何 AI（Qoder / Cursor / Claude Code / Codex 等）首次进入本仓库时**必须先完整读完本文，再开始任何工作**。
 
+> **金融交易平台产品任务**：先阅读 [`product/README.md`](product/README.md) 和其中指向的需求文档（PRD）。`product/` 是当前产品概念与原型的正本，`trader/` 和 `astock/` 是正式实现，不能用旧实现反向覆盖产品结论。
+
 ---
 
 ## 0. 一句话定位
@@ -18,6 +20,15 @@
 ```
 stock/
 ├── README.md                       ← 本文件（项目级入口）
+│
+├── product/                        ★ 金融交易平台产品正本
+│   ├── README.md                     产品文档与原型接手入口
+│   ├── docs/                         需求文档（PRD）与已确认决策
+│   └── prototypes/                   交易系统平台与行情研究两个独立原型
+│
+├── trader/                         ★ 交易智能体与平台正式实现
+│   ├── docs/                         实现设计与架构决策记录
+│   └── web/                          正式前端
 │
 ├── astock/                         ★ Go CLI：行情数据平台（TDX → ClickHouse）
 │   ├── README.md                     使用文档（命令树/同步频率分级）
