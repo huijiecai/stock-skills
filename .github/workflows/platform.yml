@@ -2,16 +2,16 @@ name: platform
 
 on:
   push:
-    paths: ["platform/**", ".github/workflows/platform.yml"]
+    paths: ["v2/platform/**", ".github/workflows/platform.yml"]
   pull_request:
-    paths: ["platform/**", ".github/workflows/platform.yml"]
+    paths: ["v2/platform/**", ".github/workflows/platform.yml"]
 
 jobs:
   backend:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: platform/backend
+        working-directory: v2/platform/backend
     services:
       postgres:
         image: postgres:16
