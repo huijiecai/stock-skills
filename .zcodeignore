@@ -36,6 +36,7 @@ data/
 !v0/data/
 !v0/data/**
 v0/data/**/.DS_Store
+v0/reports/
 develop-eggs/
 dist/
 downloads/

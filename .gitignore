@@ -64,3 +64,6 @@ astock/astock
 # v1(trader) 运行时产物(日志/PID,不入库)
 v1/logs/
 *.pid
+
+# v0 运营脚本运行产物（HTML 复盘报告与分钟缓存）
+v0/reports/

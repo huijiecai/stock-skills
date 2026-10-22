@@ -52,7 +52,8 @@ V2 通过里程碑验证并正式采纳前，日常运行用 V1；V2 的产品�
 ```bash
 docker compose -f astock/docker-compose.yml up -d        # astock-clickhouse 8123/9000
 docker compose -f v2/platform/docker-compose.yml up -d   # platform_postgres 5433
-# stock_postgres（V1 的 PG，5432）为历史遗留容器，其 compose 文件已随旧目录清理，容器仍在运行
+# stock_postgres（V1 的 PG，5432）已改为 docker 命名卷 stock_pgdata 存储（2026-10-22 重建为空库，
+# 原库数据因目录重整误删且无备份不可恢复；V1 启动时自动重建 schema，可正常运行）
 ```
 
 V2（开发评估中）：
@@ -92,4 +93,4 @@ cd v2/prototypes/market-research-platform && npm run dev   # 行情研究专项
 ## 6. 历史注记
 
 - 2026-10-22 目录重整：`trader/` → `v1/`，`skills/trading-system/` → `v0/`，`platform/` + `product/` 合并为 `v2/`；全仓库路径引用已同步更新。
-- 根目录 `web/`（雪球风格 mock 原型，与演进无关）已删除；根 `data/postgres/`（旧 PG 数据，380MB，早已废弃）已删除。
+- 同日事故与修复：根 `data/postgres`（旧 README 误标"废弃"）实为 stock_postgres 容器的活库挂载，删除导致 V1 数据库丢失且无备份；已重建空库（命名卷 stock_pgdata），V1 代码经测试恢复正常可跑。根目录 `web/`（mock 原型）已删除。
