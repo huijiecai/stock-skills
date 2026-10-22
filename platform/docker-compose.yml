@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: platform_postgres
+    environment:
+      POSTGRES_DB: platform
+      POSTGRES_USER: platform
+      POSTGRES_PASSWORD: platform_dev
+      TZ: Asia/Shanghai
+    ports:
+      - "5433:5432"
+    volumes:
+      - platform_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U platform -d platform"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  platform_pgdata:

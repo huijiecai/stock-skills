@@ -1,0 +1,53 @@
+/* 平台侧补充样式：原型设计系统（prototype.css）之上的少量适配。
+   禁止在这里重新发明组件样式——优先用原型类。 */
+
+/* 头部高度与原型不同（56 vs 72），停靠栏与页面壳对齐 */
+.ai-dock-host { top: 56px; }
+.ai-dock-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+/* 窄屏：停靠栏全屏（PRD §25 AI 停靠栏） */
+@media (max-width: 767px) {
+  .ai-dock-host.open { width: 100vw !important; min-width: 0; }
+  .ai-home-rail { display: none !important; }
+}
+
+/* 对话气泡（停靠栏内 AiChat 使用） */
+.ai-bubble {
+  max-width: 88%;
+  border-radius: var(--p-radius-sm);
+  padding: 8px 12px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.ai-bubble-user { background: var(--p-blue-soft); }
+.ai-bubble-assistant { background: var(--p-surface); border: 1px solid var(--p-line); }
+
+.ai-suggest-card {
+  width: 100%;
+  text-align: left;
+  background: var(--p-surface);
+  border: 1px solid var(--p-line);
+  border-radius: var(--p-radius-sm);
+  padding: 10px 12px;
+  cursor: pointer;
+}
+.ai-suggest-card:hover { border-color: var(--p-blue); background: #fafcff; }
+
+.ai-open-fab {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  z-index: 15;
+}
+
+/* 窄屏顶栏防溢出 */
+@media (max-width: 640px) {
+  .header-user-name { display: none; }
+  .ant-layout-header { padding-inline: 12px !important; gap: 10px !important; }
+}

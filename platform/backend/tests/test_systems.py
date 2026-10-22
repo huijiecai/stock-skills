@@ -1,0 +1,274 @@
+"""M1 Systems 域验收：短码防撞 / 修订链 / 并发 409 / no-op / 回退 / 发布不可变。"""
+import uuid
+
+from tests.conftest import ADMIN_DSN, authed_client
+
+import psycopg
+from psycopg.rows import dict_row
+
+
+def create_system(c, name="趋势跟随", code="TREND", **extra):
+    resp = c.post("/api/v1/systems", json={
+        "name": name, "code": code, "icon_key": "trend",
+        "description": extra.get("description", ""),
+        "objective": extra.get("objective", ""),
+        "applicability": extra.get("applicability", ""),
+    }, headers={"Idempotency-Key": f"create-{code}-{uuid.uuid4().hex}"})
+    assert resp.status_code == 201, resp.text
+    return resp.json()["data"]["system"]
+
+
+def get_draft(c, system_id):
+    resp = c.get(f"/api/v1/systems/{system_id}/draft")
+    assert resp.status_code == 200, resp.text
+    return resp.json()["data"]["draft"]
+
+
+def patch_draft(c, system_id, lock, ops=None, system=None, summary=""):
+    return c.patch(f"/api/v1/systems/{system_id}/draft", json={
+        "ops": ops or [], "system": system or {}, "summary": summary,
+    }, headers={"If-Match": str(lock)})
+
+
+def add_stage_op(code="SIG", name="信号", position=0, strategy="", outputs=None, inputs=None):
+    stage = {"op": "add", "stage": {"code": code, "name": name, "position": position,
+                                    "strategy_text": strategy,
+                                    "outputs": outputs or [], "inputs": inputs or []}}
+    return stage
+
+
+def test_create_system_and_catalog(app):
+    with authed_client(app, "sys-a@test.io") as (c, _):
+        system = create_system(c)
+        assert system["code"] == "TREND"
+        assert system["revisionNo"] == 1 and system["stageCount"] == 0
+        assert system["unpublishedChanges"] == 0
+
+        listed = c.get("/api/v1/systems").json()["data"]["systems"]
+        assert len(listed) == 1 and listed[0]["code"] == "TREND"
+        assert listed[0]["latestReleaseVersion"] is None
+
+        # 同用户同短码 → 409
+        dup = c.post("/api/v1/systems", json={"name": "另一个", "code": "TREND"},
+                     headers={"Idempotency-Key": f"dup-{uuid.uuid4().hex}"})
+        assert dup.status_code == 409
+        assert dup.json()["error"]["code"] == "SYSTEM_CODE_TAKEN"
+
+
+def test_same_code_across_users_ok(app):
+    with authed_client(app, "sys-u1@test.io") as (c1, _):
+        create_system(c1, code="MOMO")
+    with authed_client(app, "sys-u2@test.io") as (c2, _):
+        create_system(c2, name="动量", code="MOMO")  # 不同用户同短码合法
+        listed = c2.get("/api/v1/systems").json()["data"]["systems"]
+        assert listed[0]["code"] == "MOMO"
+
+
+def test_code_available_endpoint(app):
+    with authed_client(app, "sys-av@test.io") as (c, _):
+        create_system(c, code="AAA1")
+        free = c.get("/api/v1/systems/code-available", params={"code": "BBB2"})
+        taken = c.get("/api/v1/systems/code-available", params={"code": "AAA1"})
+        assert free.json()["data"]["available"] is True
+        assert taken.json()["data"]["available"] is False
+
+
+def test_draft_patch_creates_revision_and_noop(app):
+    with authed_client(app, "sys-draft@test.io") as (c, _):
+        system = create_system(c)
+        sid = system["id"]
+
+        draft = get_draft(c, sid)
+        assert draft["lockRevision"] == 1 and draft["revisionNo"] == 1
+
+        result = patch_draft(c, sid, 1, ops=[add_stage_op(code="SCAN", name="扫描")],
+                             summary="加扫描阶段").json()["data"]["result"]
+        assert result["changed"] is True
+        assert result["revisionNo"] == 2 and result["lockRevision"] == 2
+
+        draft = get_draft(c, sid)
+        assert [s["code"] for s in draft["content"]["stages"]] == ["SCAN"]
+
+        # no-op 1：空补丁 → 不产生新修订
+        again = patch_draft(c, sid, 2).json()["data"]["result"]
+        assert again["changed"] is False and again["revisionNo"] == 2
+
+        # no-op 2：同内容更新 → 不产生新修订
+        scan_id = draft["content"]["stages"][0]["stage_id"]
+        same = patch_draft(c, sid, 2, ops=[{"op": "update", "stage_id": scan_id,
+                                            "fields": {"name": "扫描"}}]).json()["data"]["result"]
+        assert same["changed"] is False and same["revisionNo"] == 2
+
+        # 纯系统字段修改产生新修订
+        renamed = patch_draft(c, sid, 2, system={"description": "趋势跟踪 v2"},
+                              summary="改描述").json()["data"]["result"]
+        assert renamed["changed"] is True and renamed["revisionNo"] == 3
+
+
+def test_draft_conflict_409(app):
+    with authed_client(app, "sys-conf@test.io") as (c, _):
+        system = create_system(c)
+        sid = system["id"]
+        # 声明旧锁 → 409 并返回当前锁
+        resp = c.patch(f"/api/v1/systems/{sid}/draft", json={"ops": []},
+                       headers={"If-Match": "99"})
+        assert resp.status_code == 409
+        body = resp.json()
+        assert body["error"]["code"] == "DRAFT_REVISION_CONFLICT"
+        assert body["error"]["details"]["lockRevision"] == 1
+
+
+def test_stage_inputs_must_reference_earlier_stage(app):
+    with authed_client(app, "sys- inputs@test.io".replace(" ", "")) as (c, _):
+        system = create_system(c)
+        sid = system["id"]
+        ok = patch_draft(c, sid, 1, ops=[
+            add_stage_op(code="SCAN", name="扫描",
+                         outputs=[{"output_key": "candidates", "name": "候选池"}]),
+            add_stage_op(code="SIG", name="信号",
+                         inputs=[{"input_key": "pool", "source_stage_code": "SCAN",
+                                  "source_output_key": "candidates"}]),
+        ])
+        assert ok.status_code == 200, ok.text
+
+        # 引用更晚阶段 → 422
+        bad = patch_draft(c, sid, 2, ops=[
+            add_stage_op(code="RISK", name="风控",
+                         inputs=[{"input_key": "pool", "source_stage_code": "SIG",
+                                  "source_output_key": "candidates"}]),
+        ])
+        assert bad.status_code == 422
+        assert bad.json()["error"]["code"] == "INVALID_PATCH"
+
+
+def test_stage_code_retired_not_reusable(app):
+    with authed_client(app, "sys-retire@test.io") as (c, _):
+        system = create_system(c)
+        sid = system["id"]
+        r1 = patch_draft(c, sid, 1, ops=[add_stage_op(code="OLD1", name="旧阶段")])
+        assert r1.status_code == 200
+        lock = r1.json()["data"]["result"]["lockRevision"]
+        # 找到 stage_id 删除
+        stages = get_draft(c, sid)["content"]["stages"]
+        r2 = patch_draft(c, sid, lock, ops=[{"op": "remove", "stage_id": stages[0]["stage_id"]}])
+        assert r2.status_code == 200
+        # 退役短码不可复用
+        r3 = patch_draft(c, sid, r2.json()["data"]["result"]["lockRevision"],
+                         ops=[add_stage_op(code="OLD1", name="新阶段")])
+        assert r3.status_code == 409
+        assert r3.json()["error"]["code"] == "STAGE_CODE_TAKEN"
+
+
+def test_remove_stage_blocked_by_downstream(app):
+    with authed_client(app, "sys-down@test.io") as (c, _):
+        system = create_system(c)
+        sid = system["id"]
+        patch_draft(c, sid, 1, ops=[
+            add_stage_op(code="SCAN", name="扫描",
+                         outputs=[{"output_key": "candidates", "name": "候选"}]),
+            add_stage_op(code="SIG", name="信号",
+                         inputs=[{"input_key": "pool", "source_stage_code": "SCAN",
+                                  "source_output_key": "candidates"}]),
+        ])
+        stages = get_draft(c, sid)["content"]["stages"]
+        scan_id = next(s["stage_id"] for s in stages if s["code"] == "SCAN")
+        resp = patch_draft(c, sid, 2, ops=[{"op": "remove", "stage_id": scan_id}])
+        assert resp.status_code == 409
+        assert resp.json()["error"]["code"] == "DOWNSTREAM_REFERENCE"
+
+
+def test_restore_creates_new_revision(app):
+    with authed_client(app, "sys-restore@test.io") as (c, _):
+        system = create_system(c)
+        sid = system["id"]
+        # rev1 → 加 SCAN (rev2) → 加 SIG (rev3)
+        patch_draft(c, sid, 1, ops=[add_stage_op(code="SCAN", name="扫描")])
+        r3 = patch_draft(c, sid, 2, ops=[add_stage_op(code="SIG", name="信号")])
+        lock = r3.json()["data"]["result"]["lockRevision"]
+        revisions = c.get(f"/api/v1/systems/{sid}/revisions").json()["data"]["revisions"]
+        rev2 = next(r for r in revisions if r["revisionNo"] == 2)
+
+        restored = c.post(f"/api/v1/systems/{sid}/draft:restore",
+                          json={"revision_id": rev2["id"]},
+                          headers={"If-Match": str(lock),
+                                   "Idempotency-Key": f"restore-{uuid.uuid4().hex}"})
+        assert restored.status_code == 200, restored.text
+        result = restored.json()["data"]["result"]
+        assert result["revisionNo"] == 4 and result["restoredFrom"] == 2
+
+        draft = get_draft(c, sid)
+        assert [s["code"] for s in draft["content"]["stages"]] == ["SCAN"]
+
+        # 修订历史：rev4 记录了 restore 来源，rev2 未被改动
+        detail = c.get(f"/api/v1/system-revisions/{result['revisionId']}").json()["data"]["revision"]
+        assert detail["changeSource"] == "restore"
+        assert detail["restoredFromRevisionId"] == rev2["id"]
+
+
+def test_release_flow_and_immutability(app):
+    with authed_client(app, "sys-release@test.io") as (c, _):
+        system = create_system(c)
+        sid = system["id"]
+        patch_draft(c, sid, 1, ops=[add_stage_op(code="SCAN", name="扫描",
+                                                 strategy="观察涨停家数")])
+        draft = get_draft(c, sid)
+
+        # 发布当前修订 → v1
+        rel = c.post(f"/api/v1/systems/{sid}/releases", json={
+            "problem_statement": "方法从未被验证",
+            "expected_impact": "建立基线",
+        }, headers={"Idempotency-Key": f"rel-{uuid.uuid4().hex}"})
+        assert rel.status_code == 201, rel.text
+        v1 = rel.json()["data"]["release"]
+        assert v1["version"] == 1 and v1["revisionNo"] == 2
+
+        # 同修订重复发布 → 409
+        again = c.post(f"/api/v1/systems/{sid}/releases", json={},
+                       headers={"Idempotency-Key": f"rel-{uuid.uuid4().hex}"})
+        assert again.status_code == 409
+        assert again.json()["error"]["code"] == "REVISION_ALREADY_RELEASED"
+
+        # 修订本身不可变：直接 UPDATE 数据库被拒绝
+        with psycopg.connect(ADMIN_DSN, row_factory=dict_row, autocommit=True) as admin:
+            with pytest_raises():
+                admin.execute(
+                    "UPDATE system_revisions SET name = 'hacked' WHERE id = %s",
+                    (uuid.UUID(v1["revisionId"]),),
+                )
+
+        # 修改后发布 → v2
+        r = patch_draft(c, sid, draft["lockRevision"],
+                        ops=[{"op": "update", "stage_id": draft["content"]["stages"][0]["stage_id"],
+                              "fields": {"strategy_text": "观察涨停家数 + 炸板率"}}])
+        assert r.status_code == 200
+        rel2 = c.post(f"/api/v1/systems/{sid}/releases", json={},
+                      headers={"Idempotency-Key": f"rel-{uuid.uuid4().hex}"})
+        assert rel2.status_code == 201
+        assert rel2.json()["data"]["release"]["version"] == 2
+
+        releases = c.get(f"/api/v1/systems/{sid}/releases").json()["data"]["releases"]
+        assert [r["version"] for r in releases] == [2, 1]
+
+        # 目录派生状态：发布后未发布修改归零
+        listed = c.get("/api/v1/systems").json()["data"]["systems"]
+        assert listed[0]["unpublishedChanges"] == 0
+        assert listed[0]["latestReleaseVersion"] == 2
+
+
+def test_materials_create_revisions(app):
+    with authed_client(app, "sys-mat@test.io") as (c, _):
+        system = create_system(c)
+        sid = system["id"]
+        m = c.post(f"/api/v1/systems/{sid}/materials", json={
+            "label": "我的复盘笔记", "text": "我总是在放量突破时进场……",
+        }, headers={"Idempotency-Key": f"mat-{uuid.uuid4().hex}"})
+        assert m.status_code == 201, m.text
+        assert m.json()["data"]["material"]["revisionNo"] == 2
+
+        listed = c.get(f"/api/v1/systems/{sid}/materials").json()["data"]["materials"]
+        assert len(listed) == 1 and listed[0]["label"] == "我的复盘笔记"
+
+
+def pytest_raises():
+    import pytest
+    return pytest.raises(psycopg.errors.RaiseException)
