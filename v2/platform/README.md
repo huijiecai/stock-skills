@@ -33,7 +33,7 @@
 | 可观测性 | OpenTelemetry + 结构化日志（规划中，M5 收尾） | 全链路 trace_id（M0 已有雏形） |
 | 测试 | pytest + 真实 PostgreSQL | 金融约束必须真库验证；架构边界用 import-linter 在 CI 阻断 |
 
-### 2.2 前端（M1 起落地，目录未建）
+### 2.2 前端（M1.5 已落地 `frontend/`）
 
 | 项 | 选择 | 说明 |
 |---|---|---|
@@ -85,14 +85,14 @@ platform/
 |---|---|---|
 | platform_postgres | **5433** | 新系统专用库 `platform`（PG16，docker compose 启动） |
 | 平台后端 API | **8601** | `uvicorn app.api.main:create_app --factory` |
-| 平台前端 | 5174（规划） | M1 创建，`npm run dev` |
-| 旧 trader 系统 | 8501 / PG 5432 | **已冻结**：保持可跑、不再开发、数据库零接触 |
-| 产品原型 | 5173 | `product/prototypes/trading-system-platform/` |
+| 平台前端 | **5174** | `frontend/`，`npm run dev` |
+| V1（[`../../v1/`](../../v1/README.md)） | 8501 / PG 5432 | **已冻结**：保持可跑、不再开发、数据库零接触 |
+| 产品原型 | 5173+ | `../prototypes/trading-system-platform/` |
 
 ## 5. 本地启动
 
 ```bash
-cd platform
+cd v2/platform
 docker compose up -d                      # 启动 PG16（5433）
 
 cd backend
@@ -148,7 +148,7 @@ api / workers   →   application   →   domain
 
 ## 8. 边界与约定
 
-- 旧 `trader/`（8501/5432）完全不动；本系统用 8601/5433，数据库独立（`platform` 库）。
+- V1（`../../v1/`，8501/5432）完全不动；本系统用 8601/5433，数据库独立（`platform` 库）。
 - 会话 cookie HttpOnly + SameSite=Lax；数据库只存 token 哈希；密钥不进仓库（`.env` 已 gitignore）。
 - `GET /uploads/{id}/content` 是 M0 开发便利入口；M1 起文件下载一律经业务资源授权。
 - 模拟撮合、行情（astock）分别从 M4、M2 才接入，当前仓库里没有对应代码。

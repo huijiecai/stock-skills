@@ -1,243 +1,95 @@
-# stock — A 股量化 + AI 交易闭环
+# stock — A 股量化 + AI 交易平台
 
 > 个人 A 股量化数据平台 + AI 驱动的预期交易系统。
-> 最近一次更新：2026-06-13
+> 最近一次更新：2026-10-22（目录结构按版本重整：v0 / v1 / v2 / astock）
 >
-> **AI 接手须读**：本文件是项目级入口，任何 AI（Qoder / Cursor / Claude Code / Codex 等）首次进入本仓库时**必须先完整读完本文，再开始任何工作**。
-
-> **金融交易平台产品任务**：先阅读 [`product/README.md`](product/README.md) 和其中指向的需求文档（PRD）。`product/` 是当前产品概念与原型的正本，`trader/` 和 `astock/` 是正式实现，不能用旧实现反向覆盖产品结论。
-
----
+> **AI 接手须读**：本文件是项目级入口，任何 AI（ZCode / Claude Code / Codex 等）首次进入本仓库时先完整读完本文再开始任何工作。产品语义以 `v2/docs/` 的 PRD 为准，旧实现不能反向覆盖产品结论。
 
 ## 0. 一句话定位
 
-一个 Go CLI（[`astock/`](astock/)）把 A 股全市场行情从 TDX 同步到本地 ClickHouse，三个 AI Skill（[`skills/`](skills/)）在其上做盘前/盘中/盘后的交易决策闭环。所有行情数据**只能通过 astock 访问**，禁止任何形式绕库直读。
+用 `astock` 把 A 股全市场行情落到本地（TDX → ClickHouse），在其上运行 AI 驱动的预期交易系统；**当前主力为 V1（trader），V2（platform）正在开发评估中**。所有行情数据**只能通过 astock 访问**，禁止任何形式绕库直读。
 
----
+## 1. 三代演进（先建立地图）
 
-## 1. 仓库结构
+| 代际 | 目录 | 形态 | 时段 | 状态 |
+|---|---|---|---|---|
+| V0 | `v0/` | AI Skill 方法论（预期驱动交易系统 v2.0）+ 运营脚本 | 2026-03 ~ 2026-08 | 方法论已由 V1 迁移工程化；`scripts/` 运营工具（涨停链复盘等）仍在使用 |
+| V1 | `v1/` | PydanticAI 交易 agent + FastAPI 平台 + Web | 2026-06 ~ 2026-08 | **现任正式主力**。冻结开发（不加新功能），V2 采纳前继续运行 |
+| V2 | `v2/` | 判断型交易系统验证与运行平台（商用重写） | 2026-10 起 | **开发评估中**：M0~M1.5 完成，M2 单阶段试跑进行中；是否最终采用以路线图里程碑验证为准 |
+| — | `astock/` | Go CLI 行情数据底座（TDX → ClickHouse + 直连 fetch） | 2026-06 起 | 活跃。V0/V1 在用；V2 计划 M2 经 MarketDataPort 接入 |
 
-```
+每个版本目录自带 docs / prototypes / 实现，互不依赖（行情数据统一走 `astock` 能力边界）。
+
+## 2. 目录结构
+
+```text
 stock/
-├── README.md                       ← 本文件（项目级入口）
-│
-├── product/                        ★ 金融交易平台产品正本
-│   ├── README.md                     产品文档与原型接手入口
-│   ├── docs/                         需求文档（PRD）与已确认决策
-│   └── prototypes/                   交易系统平台与行情研究两个独立原型
-│
-├── trader/                         ★ 交易智能体与平台正式实现
-│   ├── docs/                         实现设计与架构决策记录
-│   └── web/                          正式前端
-│
-├── astock/                         ★ Go CLI：行情数据平台（TDX → ClickHouse）
-│   ├── README.md                     使用文档（命令树/同步频率分级）
-│   ├── docker-compose.yml            ClickHouse 容器编排
-│   ├── cmd/astock/                   命令实现（sync / query / live / stats）
-│   ├── internal/                     业务模块（fetch/db/model/query）
-│   ├── data/                         ClickHouse 持久化目录（gitignore）
-│   └── build/astock                  编译产物（gitignore）
-│
-├── skills/                         ★ AI Skills
-│   └── trading-system/               【唯一·主力】预期驱动交易系统（含研究分析能力）
-│       ├── SKILL.md                    系统入口（v3.10）
-│       ├── README.md                   工具链与数据采集说明
-│       ├── system/
-│       │   ├── trading-system.md       规则体系（红线 R1~R12）
-│       │   └── templates.md            盘前/模拟看盘/复盘模板（★强制★节点定义）
-│       ├── account/portfolio.md        虚拟交易账户状态（最新持仓/累计盈亏）
-│       ├── expectations/tracker.md     活跃预期清单（R8 红线依赖）
-│       ├── lessons/learned.md          L001~L023 实战教训库
-│       ├── knowledge/                  产业链知识 + 公司/行业分析模板
-│       ├── daily/YYYY-MM/DD/           每日 4 件套：盘前/模拟看盘/复盘/信号记录
-│       └── tools/                      Python 数据采集脚本（adata/tushare，逐步被 astock 替代）
-│
-├── docs/superpowers/specs/         系统设计文档
-│   └── 2026-06-13-astock-ch-design.md   astock ClickHouse 版设计（最新，替代旧 PG 方案）
-│
-└── data/postgres/                  【已废弃】旧 PG 数据目录（CH 已迁移至 astock/data/）
+├── README.md          ← 本文件（项目地图）
+├── v0/                ← V0 方法论：SKILL.md + system/ + operations/ + scripts/(运营工具) + data/(日报台账)
+├── v1/                ← V1 trader：agent(trader/) + Web(web/) + docs/(12 篇设计 + ADR)
+├── v2/                ← V2 platform：docs/(PRD/设计/路线图) + prototypes/(两原型) + platform/(实现)
+├── astock/            ← 行情底座：cmd/ + internal/ + docs/ + docker-compose(ClickHouse) + scripts/
+└── .github/           ← CI（v2/platform 后端）
 ```
 
----
+## 3. V1 vs V2（当前如何选择）
 
-## 2. 数据流与技术栈
+| | V1（`v1/`） | V2（`v2/`） |
+|---|---|---|
+| 定位 | 在用主力 | 评估中的下一代 |
+| 后端 | PydanticAI agent + FastAPI（8501） | FastAPI + psycopg3 无 ORM（8601），RLS 多用户 |
+| 数据库 | PG 5432（stock_postgres，库 trader）+ ClickHouse | PG 5433（platform_postgres，库 platform） |
+| 前端 | `v1/web`（5173） | `v2/platform/frontend`（5174） |
+| 行情 | 经 astock CLI 直调 | M2 起经 MarketDataPort 接 astock |
+| 文档入口 | `v1/README.md` + `v1/docs/` | `v2/README.md` + `v2/docs/`（PRD 为正本） |
 
-```
-┌──────────┐    sync    ┌──────────────┐   query    ┌──────────────────┐
-│ TDX 行情 │ ─────────▶ │ ClickHouse   │ ─────────▶ │ astock CLI       │
-│ (通达信) │            │ (本地容器)   │            │ (Go, cobra)      │
-└──────────┘            │ kline_daily  │   live     └────────┬─────────┘
-                        │ kline_minute │   (直连TDX)         │
-                        │ block_*      │                     │ JSON/Table
-                        │ securities   │                     ▼
-                        │ limit_ladder │            ┌──────────────────┐
-                        └──────────────┘            │ AI Skills        │
-                                                    │ (trading-system) │
-                                                    └────────┬─────────┘
-                                                             ▼
-                                                    ┌──────────────────┐
-                                                    │ daily/YYYY-MM/   │
-                                                    │ DD/盘前·看盘·复盘 │
-                                                    └──────────────────┘
-```
+V2 通过里程碑验证并正式采纳前，日常运行用 V1；V2 的产品定义不受 V1 实现反向约束。
 
-| 层 | 技术 | 说明 |
-|----|------|------|
-| 数据源 | TDX（通达信） | 覆盖 99% 场景，已废弃东财/腾讯/同花顺多源 |
-| 存储 | ClickHouse（列存） | 量化场景比 PG 快 5-10× |
-| CLI | Go + cobra + `injoyai/tdx` | 三组命令 sync / query / live |
-| AI Skill | Markdown + 少量 Python 工具 | 全部基于 astock 输出做决策 |
-| 文档 | Markdown | 设计文档 + 每日交易日志 + 教训库 |
+## 4. 快速启动
 
----
-
-## 3. AI 接手 Checklist（首次进入本仓库必做）
-
-### Step 1 — 理解当前阶段
-
-读 [`skills/trading-system/account/portfolio.md`](skills/trading-system/account/portfolio.md) 顶部，获取：
-- 最近交易日 + 虚拟账户当前总资产 / 现金 / 持仓三项
-- 每只持仓的成本价、失效线、失效依据
-
-### Step 2 — 理解系统规则
-
-读以下 3 个文件（按顺序）：
-1. [`skills/trading-system/SKILL.md`](skills/trading-system/SKILL.md) — 系统核心逻辑（预期/三维确认/决策树）
-2. [`skills/trading-system/system/trading-system.md`](skills/trading-system/system/trading-system.md) — 红线 R1~R12（强约束）
-3. [`skills/trading-system/system/templates.md`](skills/trading-system/system/templates.md) — 盘前/模拟看盘/复盘模板，**第 287-346 行的 4 个 ★强制★ 节点不可跳过**
-
-### Step 3 — 理解数据工具
-
-读 [`astock/README.md`](astock/README.md)，掌握以下高频命令：
+数据层容器（与目录结构无耦合）：
 
 ```bash
-# 真实看盘（直连 TDX，全市场任意股票）
-./astock/build/astock live block rank --type concept --limit 30   # 板块涨停排行（已含涨停数列）
-./astock/build/astock live block members <板块代码> --json         # 板块成分股
-./astock/build/astock live quote 000630                            # 实时报价
-./astock/build/astock live minute 000630                           # 实时分时
-
-# 历史回溯（查 CH）
-./astock/build/astock query kline 000630 --date 20260612 --limit 30 --json
-./astock/build/astock query kline 600487 --freq 1m --date 20260612 --limit 240 --json
-./astock/build/astock query limit 20260612 --exclude-st --json     # 当日涨停股
-./astock/build/astock query block rank --date 20260612 --type concept --limit 30
+docker compose -f astock/docker-compose.yml up -d        # astock-clickhouse 8123/9000
+docker compose -f v2/platform/docker-compose.yml up -d   # platform_postgres 5433
+# stock_postgres（V1 的 PG，5432）为历史遗留容器，其 compose 文件已随旧目录清理，容器仍在运行
 ```
 
-### Step 4 — 检查最近教训
-
-读 [`skills/trading-system/lessons/learned.md`](skills/trading-system/lessons/learned.md) 最新几条（L019-L023），避免重蹈覆辙。
-
----
-
-## 4. 关键约束 / 红线
-
-### 4.1 数据访问
-
-- ❌ **严禁 `curl http://localhost:8123` 或任何形式直读 ClickHouse / PostgreSQL**
-- ❌ **严禁用 WebSearch 替代行情查询**（WebSearch 只用于消息面：政策/公告/研报/外盘）
-- ✅ 行情数据**只能通过 astock CLI**
-- ✅ astock 缺什么命令/字段 → **补到 astock 里**（参考 6/13 `live block rank` 新增 `LimitUpCount` 的实现），不要绕开
-
-### 4.2 交易决策
-
-- ❌ 禁止偏向"不操作"：失效线未到 → 不卖是纪律；三维三齐 → 不买也是违纪
-- ❌ 禁止用"叙事流"（剧本式心理活动）替代"填表流"（按 templates.md ★强制★节点逐格填表）
-- ❌ 禁止把模板里的 ★强制★ 节点写"待查 / 观察 / 后续评估"然后跳过
-- ✅ 任何模拟看盘 / 真实看盘 / 盘前分析任务，**启动前先用 TodoWrite 把 templates.md 的 ★强制★ 节点列为待办**
-- ✅ 候选方向优先级判定铁律：前一日涨停数 **≥5 只必须 P1**，2-4 只 P2，0-1 只 P3
-
-### 4.3 文档维护
-
-- 每日盘后必须更新 [`account/portfolio.md`](skills/trading-system/account/portfolio.md) 顶部账户状态
-- 每个交易日产出 [`daily/YYYY-MM/DD/`](skills/trading-system/daily/) 下的 4 件套（盘前/模拟看盘/复盘/信号记录）
-- 新发现的结构性教训追加到 [`lessons/learned.md`](skills/trading-system/lessons/learned.md)（编号续 L024+）
-- astock 能力升级后更新本文件第 3 节命令清单
-
----
-
-## 5. 当前阶段（2026-06-13）
-
-| 项 | 值 |
-|----|----|
-| 当前日期 | 2026-06-13（周六） |
-| 最近交易日 | 2026-06-12（周五，已完成模拟看盘） |
-| 下一交易日 | **2026-06-15（周一）** |
-| 阶段切换 | **6/15 起从"模拟看盘"切换为"真实看盘"** |
-| 账户性质 | 虚拟账户（用户暂未接入真实下单），数据来源切换为 `live` 实时 |
-
-### 5.1 虚拟账户状态（2026-06-12 收盘）
-
-| 标的 | 数量 | 成本价 | 6/12 收盘 | 失效线 | 失效依据 |
-|------|------|--------|-----------|--------|----------|
-| 亨通光电 600487 | 300 | 89.55 | 97.00 | 89.55 | 光纤涨价 + CPO 逻辑被否定 |
-| 沪电股份 002463 | 100 | 116.50 | 125.20 | 104.50 | PCB 扩产 + AI 硬件需求被否定 |
-| 铜陵有色 000630 | 1500 | 6.60 | 7.10 | 黄金涨停≤2只+金价-3% | 6/12 盘中感知三维三齐买入 |
-
-- 现金 **54,279.40** / 持仓市值 **52,270.00** / 总资产 **106,549.40**（累计 **+6.55%**）
-
-### 5.2 最近会话关键变更
-
-1. **astock 能力升级**：`live block rank` 新增 `LimitUpCount` 字段（与 `query block rank` 对齐）
-   - 文件：[`astock/cmd/astock/live_block.go`](astock/cmd/astock/live_block.go)
-   - commit：`d7fcead`
-2. **6/12 模拟看盘补完**：从"全天 0 操作"修正为"10:30 盘中感知触发买入铜陵有色 1500 股 @6.60"
-   - 文件：[`skills/trading-system/daily/2026-06/12/模拟看盘.md`](skills/trading-system/daily/2026-06/12/模拟看盘.md)
-3. **6/15 周一盘前分析**已产出：[`skills/trading-system/daily/2026-06/15/盘前分析.md`](skills/trading-system/daily/2026-06/15/盘前分析.md)
-
-### 5.3 已知能力缺口
-
-| 缺口 | 影响 | workaround |
-|------|------|-----------|
-| 涨停首封时间字段 | 无法直接判断 10:30 时哪只已封板 | `live block members` 实时观察 + 日 K open/low 反推 |
-| 历史日盘中实时快照 | 历史日 10:30 板块涨停数无法回溯 | 已完成的历史模拟日不再回溯 |
-| 非监控股 1m 历史 K | 仅 ~295 只监控股有 `kline_minute` | 用 `sync kline --code <x> --freq 1m --days 1` 按需补 |
-
----
-
-## 6. 环境与启动
-
-### 6.1 必备环境
-
-| 组件 | 版本 | 用途 |
-|------|------|------|
-| Go | 1.21+ | astock 编译 |
-| Docker / Docker Compose | 24+ | ClickHouse 容器 |
-| Python | 3.10+ | skills/trading-system/tools 部分脚本（逐步退役） |
-
-### 6.2 启动步骤
+V2（开发评估中）：
 
 ```bash
-# 1. 起 ClickHouse（持久化目录在 astock/data/clickhouse）
-cd astock && docker compose up -d
-
-# 2. 编译 astock
-make build      # 或 go build -o build/astock ./cmd/astock/
-
-# 3. 验证
-./build/astock live block rank --type concept --limit 10
+cd v2/platform/backend && uv sync && cp .env.example .env
+uv run uvicorn app.api.main:create_app --factory --port 8601   # API
+cd ../frontend && npm install && npm run dev                   # http://localhost:5174
 ```
 
-### 6.3 每日盘后同步（cron 推荐）
+V1（现任主力）：
 
 ```bash
-# 全市场 daily K（10-30min）
-./astock sync all --all --days 1 --skip-info --skip-finance --skip-xdxr --skip-minute
-
-# 监控股多频率 K（持仓+候选）
-./astock sync all --code 600487,002463,000630 --days 1 \
-    --skip-info --skip-finance --skip-xdxr
+cd v1 && uv run python -m trader.api       # API 8501
+cd web && npm install && npm run dev       # http://localhost:5173
+# 交易闭环：uv run python -m trader.runner premarket|live|close（详见 v1/README）
 ```
 
-详见 [`astock/README.md`](astock/README.md) "同步频率分级"小节。
+原型（V2 交互验收样本）：
 
----
+```bash
+cd v2/prototypes/trading-system-platform && npm run dev    # 主原型（用户完整闭环）
+cd v2/prototypes/market-research-platform && npm run dev   # 行情研究专项
+```
 
-## 7. 这个 README 如何维护
+## 5. 文档地图
 
-- **每个交易日盘后**：更新第 5 节（日期 / 账户状态 / 重要变更）
-- **astock 能力变更**：更新第 3 节命令清单 + 第 5.3 节能力缺口
-- **新增系统规则 / 教训**：在第 3 节 Step 4 提示更新位置
-- **架构变动**（如新增 skill、迁移存储）：更新第 1/2 节
+| 想了解 | 读哪里 |
+|---|---|
+| 项目总览与版本关系 | 本文件 |
+| V2 产品定义与进度 | `v2/README.md` → `v2/docs/PRD-…-v0.1.md` → `v2/docs/开发路线图与状态.md` |
+| V2 工程上手 | `v2/platform/README.md` |
+| V1 使用与架构 | `v1/README.md`（一天三步）→ `v1/docs/系统架构与数据模型.md` |
+| V0 方法论 | `v0/SKILL.md` |
+| astock 命令与设计 | `astock/README.md` → `astock/docs/` |
 
-> **维护原则**：本文件是"活文档"。任何 AI 接手时若发现内容过期，**先更新本文件再开始任务**。这是项目的元规则。
+## 6. 历史注记
+
+- 2026-10-22 目录重整：`trader/` → `v1/`，`skills/trading-system/` → `v0/`，`platform/` + `product/` 合并为 `v2/`；全仓库路径引用已同步更新。
+- 根目录 `web/`（雪球风格 mock 原型，与演进无关）已删除；根 `data/postgres/`（旧 PG 数据，380MB，早已废弃）已删除。

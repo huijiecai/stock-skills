@@ -13,13 +13,13 @@
   - astock fetch minute <code> --date <date> --all    单股分钟分时（TDX 直连）
 
 用法（从项目根目录运行）:
-  python3 skills/trading-system/scripts/op_limit_chain.py                # 最近交易日
-  python3 skills/trading-system/scripts/op_limit_chain.py 20261013      # 指定日期
-  python3 skills/trading-system/scripts/op_limit_chain.py 20261013 --open   # 生成后打开浏览器
-  python3 skills/trading-system/scripts/op_limit_chain.py --refresh     # 忽略分钟缓存重拉
+  python3 v0/scripts/op_limit_chain.py                # 最近交易日
+  python3 v0/scripts/op_limit_chain.py 20261013      # 指定日期
+  python3 v0/scripts/op_limit_chain.py 20261013 --open   # 生成后打开浏览器
+  python3 v0/scripts/op_limit_chain.py --refresh     # 忽略分钟缓存重拉
 
 输出:
-  skills/trading-system/reports/limitchain/<date>.html
+  v0/reports/limitchain/<date>.html
 
 精度说明:
   - 封板/开板判定基于分钟收盘价 == 涨停价：分钟内瞬间触板后回落可能漏计（在个股卡片上
@@ -869,7 +869,7 @@ def render_html(d, stocks, agg, chain, anchors, coverage):
   <p>覆盖：{cov_html}</p>
   <p>口径：封板/开板按<strong>分钟收盘价=涨停价</strong>近似判定（分钟内瞬时触板可能漏计，卡片已标注）；
   收盘涨停/炸板/连板数来自日K派生，100% 精确；晋级率=昨涨停∩今涨停/昨涨停（停牌等异常未剔除）。</p>
-  <p>数据：astock（query limit/market/kline + fetch minute）· 生成：<code>python3 skills/trading-system/scripts/op_limit_chain.py {d}</code></p>
+  <p>数据：astock（query limit/market/kline + fetch minute）· 生成：<code>python3 v0/scripts/op_limit_chain.py {d}</code></p>
 </footer>
 </div>
 <script>{JS}</script>

@@ -1,7 +1,7 @@
 """一次性迁移:data/account.db(SQLite)→ PostgreSQL public schema。
 
 保 id、跑完后对齐各自增序列。幂等:重复跑前先清空目标表。
-用法:cd trader && uv run python scripts/migrate_sqlite_to_pg.py
+用法:cd v1 && uv run python scripts/migrate_sqlite_to_pg.py
 """
 
 import sqlite3

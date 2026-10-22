@@ -1,11 +1,13 @@
-# Trading V2
+# V1 · trader — A 股看盘交易 agent
 
-从零构建的 A 股看盘交易 agent(PydanticAI + DeepSeek),完整迁移了 skills/trading-system 的方法论:预期管理——预期库是真相源,买入前提是"研究过",卖出对照"兑现/失效标志",所有判断靠 AI(工具只提供数据)。
+> **定位：项目演进 V1，现任正式主力。** 原目录名 `trader/`，标题里的 "Trading V2" 是历史命名（指方法论第二版），勿与 [`../v2/`](../v2/README.md)（platform）混淆。状态：冻结开发（不加新功能、保持可跑），V2 采纳前继续承担日常运行。
+
+从零构建的 A 股看盘交易 agent(PydanticAI + DeepSeek),完整迁移了 [`../v0/`](../v0/SKILL.md) 的方法论:预期管理——预期库是真相源,买入前提是"研究过",卖出对照"兑现/失效标志",所有判断靠 AI(工具只提供数据)。
 
 ## 一天三步(完整闭环)
 
 ```bash
-cd trader
+cd v1
 uv run python -m trader.runner premarket 20260817   # ① 盘前:八维催化→预期更新→场景推演→预案落库
 uv run python -m trader.runner live                 # ② 盘中:实时看盘(--sleep 300 每5分钟一轮,Ctrl+C 停)
 uv run python -m trader.runner close 20260817       # ③ 盘后:预期更新→逐股扫描→复盘→合规自检
@@ -61,7 +63,7 @@ Run 结束后有两个不同入口：**继续讨论**恢复该 Run 的冻结 Pro
 ## live 守护(脱离终端跑法)
 
 ```bash
-cd trader && mkdir -p logs && uv run python - << 'EOF'
+cd v1 && mkdir -p logs && uv run python - << 'EOF'
 import subprocess
 cmd = '''echo $$ > logs/live.pid
 while [ "$(date +%H%M)" -lt 1505 ]; do
@@ -97,7 +99,7 @@ trader/
 └── .env                     ← 配置(LLM_API_KEY / LLM_MODEL / LLM_BASE_URL)
 ```
 
-交易系统的原始方法论保存在仓库根目录 `skills/trading-system/`；平台中的 Prompt 由 Web 编辑并在 PG 中版本化。
+交易系统的原始方法论保存在 [`../v0/`](../v0/SKILL.md)；平台中的 Prompt 由 Web 编辑并在 PG 中版本化。
 
 **核心约定**:预期=文档(doc_type='expectation',meta 存 stage/status),池=自选组(fields.role 分级);
 一切管理在 PG(单库行级多租户:实盘=portfolio 0,一场实验=一个实验组合)。
