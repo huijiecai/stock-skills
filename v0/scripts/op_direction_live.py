@@ -14,7 +14,7 @@ from op_pool import is_mainboard, load_pools
 
 
 ROOT = Path(__file__).resolve().parent.parent
-ASTOCK = os.environ.get("ASTOCK_BIN", str(ROOT.parent.parent / "astock" / "astock"))
+ASTOCK = os.environ.get("ASTOCK_BIN", str(ROOT.parent / "astock" / "astock"))
 
 
 def quote(codes: list[str]) -> list[dict]:

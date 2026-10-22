@@ -14,7 +14,7 @@ import subprocess
 from pathlib import Path
 from collections import defaultdict
 
-ASTOCK = str(Path(__file__).resolve().parents[3] / "astock" / "astock")
+ASTOCK = str(Path(__file__).resolve().parents[2] / "astock" / "astock")
 TRADES_FILE = Path(__file__).resolve().parent.parent / "data" / "trades.md"
 INITIAL_CASH = 100000.0
 

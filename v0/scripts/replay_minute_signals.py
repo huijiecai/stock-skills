@@ -8,7 +8,7 @@ import subprocess
 from pathlib import Path
 
 
-ROOT = Path(__file__).resolve().parents[3]
+ROOT = Path(__file__).resolve().parents[2]
 ASTOCK = os.environ.get("ASTOCK_BIN", str(ROOT / "astock" / "astock"))
 MAIN_BOARD_PREFIXES = ("000", "001", "002", "600", "601", "603", "605")
 

@@ -38,7 +38,7 @@ from datetime import date as date_cls, timedelta
 from pathlib import Path
 
 SCRIPT_DIR = Path(__file__).resolve().parent
-PROJECT_ROOT = SCRIPT_DIR.parents[2]
+PROJECT_ROOT = SCRIPT_DIR.parents[1]
 ASTOCK = str(PROJECT_ROOT / "astock" / "astock")
 REPORT_DIR = SCRIPT_DIR.parent / "reports" / "limitchain"
 CACHE_DIR = REPORT_DIR / ".cache"

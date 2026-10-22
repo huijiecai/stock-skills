@@ -33,9 +33,9 @@ __pycache__/
 build/
 data/
 # trading-system 运行台账/研究/每日证据是源工件而非数据库导出，全部入库
-!skills/trading-system/data/
-!skills/trading-system/data/**
-skills/trading-system/data/**/.DS_Store
+!v0/data/
+!v0/data/**
+v0/data/**/.DS_Store
 develop-eggs/
 dist/
 downloads/

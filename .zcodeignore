@@ -32,30 +32,10 @@
 __pycache__/
 build/
 data/
-!skills/trading-system-v2/data/
-# The trading-system runtime ledger, state, research, and daily evidence are
-# source artifacts rather than database exports and must be versioned.
-!skills/trading-system/data/
-!skills/trading-system/data/**/
-!skills/trading-system/data/**/*.md
-!skills/trading-system/data/**/*.json
-# Keep historical daily exports local; the active session's evidence is tracked.
-skills/trading-system/data/daily/
-!skills/trading-system/data/daily/
-skills/trading-system/data/daily/*
-!skills/trading-system/data/daily/2026-07/
-skills/trading-system/data/daily/2026-07/*
-!skills/trading-system/data/daily/2026-07/23/
-!skills/trading-system/data/daily/2026-07/23/*.md
-!skills/trading-system/data/daily/2026-07/24/
-!skills/trading-system/data/daily/2026-07/24/*.md
-# Keep archived and scratch research local; executable expectation files are tracked.
-skills/trading-system/data/research/archive/
-skills/trading-system/data/research/industry/
-skills/trading-system/data/research/*
-!skills/trading-system/data/research/expectations/
-!skills/trading-system/data/research/expectations/*.md
-!skills/trading-system/data/research/pools.json
+# v0(trading-system) 运营数据是源工件，整体可见
+!v0/data/
+!v0/data/**
+v0/data/**/.DS_Store
 develop-eggs/
 dist/
 downloads/
@@ -81,8 +61,8 @@ astock/astock
 # ZCode agent workspace (local tooling)
 .zcode/
 
-# trader 运行时产物(日志/PID,不入库)
-trader/logs/
+# v1(trader) 运行时产物(日志/PID,不入库)
+v1/logs/
 *.pid
 
 # ===== ↑ 以上同步自 .gitignore（「从 .gitignore 同步」只重写以上部分）=====
