@@ -25,7 +25,7 @@ export function ArchiveSection({ system }: { system: SystemSummary }) {
 
   if (archived) {
     return (
-      <div className="p-card" style={{ padding: '16px 18px', borderColor: 'var(--p-orange)' }}>
+      <div className="p-card" style={{ padding: '16px 18px', maxWidth: 1180, borderColor: 'var(--p-orange)' }}>
         <div className="p-card-title" style={{ marginBottom: 8 }}>系统已归档</div>
         <div style={{ color: 'var(--p-muted)', fontSize: 13, marginBottom: 12 }}>
           归档于 {system.archivedAt ? new Date(system.archivedAt).toLocaleString('zh-CN') : '—'}。
@@ -38,8 +38,9 @@ export function ArchiveSection({ system }: { system: SystemSummary }) {
   }
 
   return (
-    <div className="p-card" style={{ padding: '16px 18px' }}>
-      <div className="p-card-title" style={{ marginBottom: 8 }}>危险操作</div>
+    <div className="p-card" style={{ padding: '16px 18px', maxWidth: 1180,
+      border: '1px solid #f2cdbf', background: 'rgba(196,61,53,0.03)' }}>
+      <div className="p-card-title" style={{ marginBottom: 8, color: 'var(--p-red)' }}>危险操作</div>
       <div style={{ color: 'var(--p-muted)', fontSize: 13, marginBottom: 12 }}>
         归档后系统从目录默认视图移出，不能再修改定义；所有历史与证据保持不变，随时可恢复。
       </div>

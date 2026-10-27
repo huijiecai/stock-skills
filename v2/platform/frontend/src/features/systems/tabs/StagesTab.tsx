@@ -110,7 +110,7 @@ export function StagesTab({ systemId, draft, onError }: {
     : stages
 
   return (
-    <div style={{ maxWidth: 860 }}>
+    <section className="workspace-content">
       <Space style={{ justifyContent: 'space-between', width: '100%', marginBottom: 12 }}>
         <Typography.Text type="secondary">
           阶段从上到下执行；每个阶段始终可以直接运行（运行能力随 M2 开放）。
@@ -216,7 +216,7 @@ export function StagesTab({ systemId, draft, onError }: {
           </p>
         </div>
       </Modal>
-    </div>
+    </section>
   )
 }
 

@@ -137,7 +137,7 @@ export function SystemWorkspace() {
         )}
 
         <div className="workspace-tab-body">
-          {tab === 'overview' && <OverviewTab systemId={systemId} />}
+          {tab === 'overview' && <OverviewTab systemId={systemId} onTab={setTab} />}
           {tab === 'strategy' && (
             <StrategyTab systemId={systemId} draft={draft.data} onError={handleDraftError} />
           )}

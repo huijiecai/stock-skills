@@ -43,7 +43,7 @@ export function StrategyTab({ systemId, draft, onError }: {
   }
 
   return (
-    <Space direction="vertical" style={{ width: '100%', maxWidth: 860 }} size={12}>
+    <Space direction="vertical" className="workspace-content" style={{ width: '100%' }} size={12}>
       <Card size="small" title="选择阶段">
         <Select style={{ width: 280 }} value={stage?.stage_id}
           onChange={setSelectedId}

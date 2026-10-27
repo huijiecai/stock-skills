@@ -44,7 +44,7 @@ export function ReleasesTab({ systemId, draft, onError }: {
   const currentReleased = revisions.data?.find((r) => r.id === currentRevisionId)?.releasedVersion
 
   return (
-    <Space direction="vertical" style={{ width: '100%', maxWidth: 900 }} size={16}>
+    <Space direction="vertical" className="workspace-content" style={{ width: '100%' }} size={16}>
       <Card size="small" title="整套发布"
         extra={currentReleased
           ? <Tag color="blue">当前草稿修订已发布为 v{currentReleased}（内容未变时不能重复发布）</Tag>
