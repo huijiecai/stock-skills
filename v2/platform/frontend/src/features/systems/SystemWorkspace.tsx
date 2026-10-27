@@ -98,9 +98,6 @@ export function SystemWorkspace() {
             <b>{system.data?.latestReleaseVersion != null
               ? `v${system.data.latestReleaseVersion}` : '草稿'}</b>
           </span>
-          {(system.data?.unpublishedChanges ?? 0) > 0 && (
-            <span className="system-context-draft"><i />草稿有修改</span>
-          )}
           <span className="system-context-fact optional">
             <small>阶段</small><b>{stageCount}</b>
           </span>
@@ -139,7 +136,10 @@ export function SystemWorkspace() {
         <div className="workspace-tab-body">
           {tab === 'overview' && <OverviewTab systemId={systemId} onTab={setTab} />}
           {tab === 'strategy' && (
-            <StrategyTab systemId={systemId} draft={draft.data} onError={handleDraftError} />
+            <StrategyTab systemId={systemId} draft={draft.data} onError={handleDraftError}
+              onTab={setTab}
+              latestReleaseVersion={system.data?.latestReleaseVersion ?? null}
+              unpublishedChanges={system.data?.unpublishedChanges ?? 0} />
           )}
           {tab === 'stages' && (
             <StagesTab systemId={systemId} draft={draft.data} onError={handleDraftError} />
