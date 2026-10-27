@@ -75,3 +75,14 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* 信息条胶囊统一高度体系：事实条与状态标签等高（22px）、基线一致 */
+.system-context-fact {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+.system-context-fact small { font-size: 9px; }
+.system-context-fact b { font-size: 10px; }
