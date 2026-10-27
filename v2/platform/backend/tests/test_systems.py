@@ -30,10 +30,12 @@ def patch_draft(c, system_id, lock, ops=None, system=None, summary=""):
     }, headers={"If-Match": str(lock)})
 
 
-def add_stage_op(code="SIG", name="信号", position=0, strategy="", outputs=None, inputs=None):
+def add_stage_op(code="SIG", name="信号", position=0, strategy="", outputs=None, inputs=None,
+                 triggers=None):
     stage = {"op": "add", "stage": {"code": code, "name": name, "position": position,
                                     "strategy_text": strategy,
-                                    "outputs": outputs or [], "inputs": inputs or []}}
+                                    "outputs": outputs or [], "inputs": inputs or [],
+                                    "triggers": triggers or []}}
     return stage
 
 
@@ -365,3 +367,33 @@ def test_list_filter_by_archive_status(app):
         all_sys = c.get("/api/v1/systems?status=all").json()["data"]["systems"]
         assert {s["code"] for s in all_sys} == {"ACTV", "GONE"}
         assert c.get("/api/v1/systems?status=bogus").status_code == 422
+
+
+def test_stage_triggers_persist_all_three_types(app):
+    """schedule/condition 必带时区（DB 约束），event 来源必须更早——全链路落库。"""
+    with authed_client(app, "sys-trigger@test.io") as (c, _):
+        system = create_system(c, name="触发链路", code="TRGL")
+        sid = system["id"]
+        lock = get_draft(c, sid)["lockRevision"]
+        ops = [
+            add_stage_op(code="SCN", name="扫描", position=0,
+                         outputs=[{"output_key": "notes", "name": "笔记", "artifact_type": "structured"}],
+                         triggers=[{"trigger_type": "schedule", "schedule_expression": "0 9 * * 1-5"}]),
+            {"op": "add", "stage": {"code": "SIG", "name": "信号", "position": 1,
+                                    "outputs": [], "inputs": [], "strategy_text": "",
+                                    "triggers": [
+                                        {"trigger_type": "event", "source_stage_code": "SCN"},
+                                        {"trigger_type": "condition", "schedule_expression": "0 15 * * 1-5",
+                                         "condition_expression": "index_chg > 0.01"},
+                                    ]}},
+        ]
+        resp = patch_draft(c, sid, lock, ops=ops)
+        assert resp.status_code == 200, resp.text
+
+        draft = get_draft(c, sid)
+        stages = {s["code"]: s for s in draft["content"]["stages"]}
+        assert stages["SCN"]["triggers"][0]["timezone"] == "Asia/Shanghai"
+        sig_triggers = {t["trigger_type"]: t for t in stages["SIG"]["triggers"]}
+        assert sig_triggers["event"]["source_stage_code"] == "SCN"
+        assert sig_triggers["condition"]["condition_expression"] == "index_chg > 0.01"
+        assert sig_triggers["condition"]["timezone"] == "Asia/Shanghai"

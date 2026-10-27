@@ -224,7 +224,7 @@ class SystemsRepository:
             "JOIN stage_code_registry scode ON scode.id = rs.stage_code_id "
             "LEFT JOIN stages srcstage ON srcstage.id = t.source_stage_id "
             "LEFT JOIN stage_code_registry sscode ON sscode.id = srcstage.current_code_id "
-            "WHERE t.system_revision_id = %s",
+            "WHERE t.system_revision_id = %s ORDER BY t.id",
             (revision_id,),
         ).fetchall()
         run_fields = conn.execute(

@@ -1,7 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Button, Checkbox, Drawer, Empty, Form, Input, Modal, Select, Space, Table, Tag, Typography, message } from 'antd'
 import type { FormInstance } from 'antd'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { systemsApi } from '../../../api/endpoints'
 import type { Draft, StageContent, StageOp } from '../../../api/types'
 import { STAGE_ICONS, stageIcon } from '../../../shared/systemIcons'
@@ -232,6 +232,11 @@ function StageDrawer({ open, mode, stage, upstream, saving, onClose, onSubmit }:
   const [form] = Form.useForm<StageFormValues>()
   const iconKey = Form.useWatch('icon_key', form)
 
+  // 每次打开都回到干净初值（表单实例跨开合复用，不清会残留上次输入）
+  useEffect(() => {
+    if (open) form.resetFields()
+  }, [open, form])
+
   const upstreamOutputs = useMemo(
     () => upstream.flatMap(s => s.outputs.map(o => ({
       stageCode: s.code, stageName: s.name,
@@ -248,7 +253,7 @@ function StageDrawer({ open, mode, stage, upstream, saving, onClose, onSubmit }:
       width={560}
       destroyOnHidden
     >
-      <Form form={form} layout="vertical" preserve={false}
+      <Form form={form} layout="vertical"
         initialValues={mode === 'edit' && stage ? {
           code: stage.code, name: stage.name, description: stage.description,
           icon_key: stage.icon_key,
@@ -262,11 +267,12 @@ function StageDrawer({ open, mode, stage, upstream, saving, onClose, onSubmit }:
           run_fields: stage.run_fields as unknown as RunFieldValue[],
         } : { outputs: [{ output_key: 'result', name: '结构化结果', artifact_type: 'structured' }],
              refs: [], triggers: [], run_fields: [] }}
-        onFinish={v => onSubmit({
-          ...v,
-          // refs 行是自绘 checkbox，不经过 Form.Item 注册，需显式从 store 取值
-          refs: (form.getFieldValue('refs') ?? []) as RefValue[],
-        })}>
+        onFinish={() => {
+          // getFieldsValue(true) 连未注册字段一并返回：refs 自绘行、
+          // Select/Checkbox 在部分时序下未完成注册，统一从 store 全量取值
+          const all = form.getFieldsValue(true) as StageFormValues
+          onSubmit({ ...all, refs: (all.refs ?? []) as RefValue[] })
+        }}>
         <Typography.Text type="secondary" style={{ fontSize: 12 }}>身份</Typography.Text>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 12 }}>
           <Form.Item name="code" label="英文短码（首次运行后冻结，退役不可复用）"

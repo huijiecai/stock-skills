@@ -68,7 +68,9 @@ def _clean_stage(stage: dict) -> dict:
             _fail(f"触发类型 {tt!r} 不合法")
         trig = {"trigger_type": tt,
                 "schedule_expression": (t.get("schedule_expression") or None),
-                "timezone": (t.get("timezone") or None),
+                # 表约束要求 schedule/condition 必带时区；A股场景默认上海时区
+                "timezone": (t.get("timezone")
+                             or ("Asia/Shanghai" if tt in ("schedule", "condition") else None)),
                 "source_stage_code": (t.get("source_stage_code") or None),
                 "platform_event_key": (t.get("platform_event_key") or None),
                 "condition_expression": (t.get("condition_expression") or None)}
