@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Button } from 'antd'
 import { useNavigate } from 'react-router'
 import { systemsApi } from '../../../api/endpoints'
+import { ArchiveSection } from '../ArchiveSection'
 
 /** 概览：只展示可从真实状态推导的信息（PRD §25 状态真实性）——无评分、无徽章。 */
 export function OverviewTab({ systemId }: { systemId: string }) {
@@ -77,6 +78,8 @@ export function OverviewTab({ systemId }: { systemId: string }) {
           </div>
         )}
       </div>
+
+      {s && <ArchiveSection system={s} />}
     </div>
   )
 }

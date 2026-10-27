@@ -18,7 +18,10 @@ export function systemIcon(iconKey: string) {
 }
 
 /** 目录定义状态（PRD §25：仅草稿/已发布/有修改，由真实状态派生） */
-export function directoryStatus(s: { latestReleaseVersion: number | null; unpublishedChanges: number }): string {
+export function directoryStatus(s: {
+  latestReleaseVersion: number | null; unpublishedChanges: number; archivedAt?: string | null
+}): string {
+  if (s.archivedAt) return '已归档'
   if (s.unpublishedChanges > 0) return '有修改'
   return s.latestReleaseVersion != null ? '已发布' : '仅草稿'
 }

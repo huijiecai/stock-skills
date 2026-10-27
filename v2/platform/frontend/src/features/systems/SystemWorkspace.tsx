@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeftOutlined, ExperimentOutlined, FolderOpenOutlined,
+import { ArrowLeftOutlined, EditOutlined, ExperimentOutlined, FolderOpenOutlined,
   HistoryOutlined, MessageOutlined, NodeIndexOutlined, PlayCircleOutlined,
   RocketOutlined, SettingOutlined } from '@ant-design/icons'
 import { Button, message, Modal } from 'antd'
@@ -12,6 +12,7 @@ import { OverviewTab } from './tabs/OverviewTab'
 import { StrategyTab } from './tabs/StrategyTab'
 import { StagesTab } from './tabs/StagesTab'
 import { ReleasesTab } from './tabs/ReleasesTab'
+import { IdentityDrawer } from './IdentityDrawer'
 import { StatusTag } from '../../shared/StatusTag'
 import { directoryStatus, systemIcon } from '../../shared/systemIcons'
 
@@ -30,6 +31,7 @@ export function SystemWorkspace() {
   const qc = useQueryClient()
   const dock = useDock()
   const [tab, setTab] = useState('overview')
+  const [identityOpen, setIdentityOpen] = useState(false)
   const [aiConversationId, setAiConversationId] = useState<string | null>(
     () => localStorage.getItem(`platform.aiConv.${systemId}`),
   )
@@ -103,6 +105,11 @@ export function SystemWorkspace() {
             <small>阶段</small><b>{stageCount}</b>
           </span>
           <div className="system-context-actions">
+            {!system.data?.archivedAt && (
+              <button className="secondary-button compact" onClick={() => setIdentityOpen(true)}>
+                <EditOutlined />编辑信息
+              </button>
+            )}
             <button className="secondary-button compact"
               onClick={() => dock.setOpen(!dock.open)}>
               <MessageOutlined />AI 工作台
@@ -118,6 +125,16 @@ export function SystemWorkspace() {
             </button>
           ))}
         </nav>
+
+        {system.data?.archivedAt && (
+          <div className="p-card" style={{ marginBottom: 0, padding: '10px 16px',
+            borderColor: 'var(--p-orange)', display: 'flex', alignItems: 'center', gap: 10 }}>
+            <span className="status-tag status-paused">已归档</span>
+            <span style={{ color: 'var(--p-muted)', fontSize: 13, flex: 1 }}>
+              这套系统已归档：修订、发布与试跑被拒绝，历史与证据全部保留。可在「系统概览」恢复。
+            </span>
+          </div>
+        )}
 
         <div className="workspace-tab-body">
           {tab === 'overview' && <OverviewTab systemId={systemId} />}
@@ -144,6 +161,11 @@ export function SystemWorkspace() {
           )}
         </div>
       </main>
+
+      {system.data && (
+        <IdentityDrawer open={identityOpen} onClose={() => setIdentityOpen(false)}
+          system={system.data} draft={draft.data} onError={handleDraftError} />
+      )}
 
       <AiDock
         systemId={systemId}

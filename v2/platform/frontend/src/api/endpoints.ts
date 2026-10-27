@@ -28,15 +28,22 @@ export const authApi = {
 }
 
 export const systemsApi = {
-  async list(): Promise<SystemSummary[]> {
-    return (await api.get<{ systems: SystemSummary[] }>('/api/v1/systems')).data.systems
+  async list(status: 'active' | 'archived' | 'all' = 'active'): Promise<SystemSummary[]> {
+    return (await api.get<{ systems: SystemSummary[] }>(
+      `/api/v1/systems?status=${status}`)).data.systems
+  },
+  async setArchived(systemId: string, archived: boolean,
+                    rootLockRevision: number): Promise<SystemSummary> {
+    return (await api.patch<{ system: SystemSummary }>(
+      `/api/v1/systems/${systemId}`, { archived }, rootLockRevision)).data.system
   },
   async create(payload: { name: string; code: string; icon_key?: string; description?: string }): Promise<SystemSummary> {
     return (await api.post<{ system: SystemSummary }>('/api/v1/systems', payload, idemKey())).data.system
   },
-  async codeAvailable(code: string): Promise<boolean> {
+  async codeAvailable(code: string, excludeSystemId?: string): Promise<boolean> {
+    const exclude = excludeSystemId ? `&exclude_system_id=${excludeSystemId}` : ''
     return (await api.get<{ available: boolean }>(
-      `/api/v1/systems/code-available?code=${encodeURIComponent(code)}`)).data.available
+      `/api/v1/systems/code-available?code=${encodeURIComponent(code)}${exclude}`)).data.available
   },
   async get(systemId: string): Promise<SystemSummary> {
     return (await api.get<{ system: SystemSummary }>(`/api/v1/systems/${systemId}`)).data.system

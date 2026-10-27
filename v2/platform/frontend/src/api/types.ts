@@ -12,6 +12,8 @@ export interface SystemSummary {
   stageCount: number
   unpublishedChanges: number
   lastActivityAt: string | null
+  archivedAt: string | null
+  lockRevision?: number
 }
 
 export interface StageContent {

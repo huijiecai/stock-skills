@@ -8,7 +8,7 @@ import type { SystemSummary } from '../../api/types'
 import { SYSTEM_ICONS, directoryStatus, systemIcon } from '../../shared/systemIcons'
 import { StatusTag } from '../../shared/StatusTag'
 
-type Filter = '全部' | '已发布' | '有修改' | '仅草稿'
+type Filter = '全部' | '已发布' | '有修改' | '仅草稿' | '已归档'
 
 export function SystemsPage() {
   const navigate = useNavigate()
@@ -18,7 +18,11 @@ export function SystemsPage() {
   const [query, setQuery] = useState('')
   const [form] = Form.useForm<{ name: string; code: string; description?: string; icon_key?: string }>()
 
-  const systems = useQuery({ queryKey: ['systems'], queryFn: () => systemsApi.list() })
+  // 拉全量（含已归档）供筛选计数；后端 status=all
+  const systems = useQuery({
+    queryKey: ['systems', 'all'],
+    queryFn: () => systemsApi.list('all'),
+  })
 
   const counts = useMemo(() => {
     const list = systems.data ?? []
@@ -27,13 +31,16 @@ export function SystemsPage() {
       '已发布': list.filter(s => directoryStatus(s) === '已发布').length,
       '有修改': list.filter(s => directoryStatus(s) === '有修改').length,
       '仅草稿': list.filter(s => directoryStatus(s) === '仅草稿').length,
+      '已归档': list.filter(s => directoryStatus(s) === '已归档').length,
     } as Record<Filter, number>
   }, [systems.data])
 
   const visible = useMemo(() => {
     const list = systems.data ?? []
+    const q = query.trim()
     return list.filter(s => (filter === '全部' || directoryStatus(s) === filter)
-      && (!query.trim() || s.name.includes(query.trim()) || s.code.includes(query.trim().toUpperCase())))
+      && (!q || s.name.includes(q) || s.code.includes(q.toUpperCase())
+        || (s.description ?? '').includes(q)))
   }, [systems.data, filter, query])
 
   const create = useMutation({
@@ -77,7 +84,7 @@ export function SystemsPage() {
             placeholder="搜索交易系统" aria-label="搜索交易系统" />
         </label>
         <div className="filter-tabs">
-          {(['全部', '已发布', '有修改', '仅草稿'] as Filter[]).map(item => (
+          {(['全部', '已发布', '有修改', '仅草稿', '已归档'] as Filter[]).map(item => (
             <button key={item} className={filter === item ? 'selected' : ''}
               onClick={() => setFilter(item)}>
               {item}<span>{counts[item]}</span>
