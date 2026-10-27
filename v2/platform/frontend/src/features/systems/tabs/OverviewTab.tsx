@@ -90,7 +90,7 @@ export function OverviewTab({ systemId, onTab }: { systemId: string; onTab?: (ta
                   </div>
                   <div>
                     <span>最近同条件对比</span>
-                    <b>尚未进行</b>
+                    <b>暂无</b>
                     <i><em style={{ width: '0%' }} /></i>
                   </div>
                 </div>
