@@ -51,3 +51,27 @@
   .header-user-name { display: none; }
   .ant-layout-header { padding-inline: 12px !important; gap: 10px !important; }
 }
+
+
+/* 平台侧对齐修正（不回改 prototype.css）：
+   - 上下文条事实胶囊不断行，避免"发布版 草稿"竖排断词 */
+.system-context-fact { white-space: nowrap; }
+
+/* AI 侧栏输入区：占位符顶部对齐并完整可见 */
+.ai-dock-host textarea {
+  resize: none;
+}
+.ai-dock-host textarea::placeholder,
+.ai-workspace textarea::placeholder {
+  line-height: 1.6;
+  white-space: pre-line;
+}
+
+/* 面板标题说明单行省略：避免窄栏折行导致与右侧徽章错位 */
+.workspace-columns .panel-heading span:not(.readiness-score) {
+  display: block;
+  max-width: 320px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

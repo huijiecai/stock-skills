@@ -94,7 +94,7 @@ export function OverviewTab({ systemId, onTab }: { systemId: string; onTab?: (ta
                     <i><em style={{ width: '0%' }} /></i>
                   </div>
                 </div>
-                <div className="panel-heading" style={{ marginTop: 18 }}>
+                <div className="panel-heading" style={{ marginTop: 8 }}>
                   <div>
                     <h2>阶段摘要</h2>
                     <span>当前工作草稿的编排</span>
@@ -143,13 +143,12 @@ export function OverviewTab({ systemId, onTab }: { systemId: string; onTab?: (ta
                       </div>
                     )}
                 <div className="discipline-line" style={{ marginTop: 14 }}>
-                  归档与恢复在页面底部「危险操作」区；完整历史在「发布版本」页。
+                  完整修订与发布历史在「发布版本」页。
                 </div>
               </div>
+              {s && <ArchiveSection system={s} />}
             </div>
           )}
-
-      {s && <ArchiveSection system={s} />}
     </section>
   )
 }
