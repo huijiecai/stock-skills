@@ -21,8 +21,10 @@ from app.domain.systems.errors import (
     DraftConflict,
     InvalidPatch,
     RevisionNotFound,
+    SystemArchived,
     SystemCodeTaken,
     SystemNotFound,
+    SystemRootConflict,
 )
 
 SYSTEM_FIELD_KEYS = ("name", "icon_key", "description", "objective", "applicability", "code")
@@ -48,6 +50,10 @@ def _system_summary(row: dict) -> dict:
         "unpublishedChanges": _derived(row)["unpublishedChanges"],
         "lastActivityAt": row["last_activity_at"].isoformat() if row["last_activity_at"] else None,
     }
+    data["archivedAt"] = (row["archived_at"].isoformat()
+                          if row.get("archived_at") is not None else None)
+    if "root_lock" in row:
+        data["lockRevision"] = row["root_lock"]
     if row.get("current_revision_id"):
         data["currentRevisionId"] = str(row["current_revision_id"])
     if row.get("objective") is not None and "objective" in row:
@@ -100,8 +106,49 @@ class SystemsService:
             raise SystemNotFound("系统不存在")
         return _system_summary(row)
 
-    def list_systems(self, conn, user_id: str) -> list[dict]:
-        return [_system_summary(row) for row in self._repo.list_systems(conn, user_id)]
+    def list_systems(self, conn, user_id: str, status: str = "active") -> list[dict]:
+        return [_system_summary(row)
+                for row in self._repo.list_systems(conn, user_id, status)]
+
+    # ── 归档 / 恢复（只改根生命周期，不动定义与历史）────────────────────────
+    def set_archived(self, conn, *, user_id: str, system_id: str,
+                     archived: bool, expected_root_lock: int) -> dict:
+        """归档语义（后端设计 §8.2/§14.1）：
+        - 归档不删除 Revision、Release 或任何证据；恢复只重开定义入口。
+        - 归档前须退役全部运行计划（Deployment，M4 落地；当前无计划表恒满足，
+          到时在此处补前置检查）。
+        - 根生命周期乐观锁：If-Match 不匹配返回 409 SYSTEM_ROOT_CONFLICT。
+        - 重复归档/重复恢复是 no-op：直接返回当前状态，不推进根锁。
+        """
+        with conn.transaction():
+            self._evidence.set_app_user(conn, user_id)
+            system = self._repo.get_system(conn, user_id, system_id)
+            if system is None:
+                raise SystemNotFound("系统不存在")
+            already = (system["archived_at"] is not None)
+            if already == archived:
+                return _system_summary(system)
+            row = self._repo.set_archived(
+                conn, user_id, system_id, archived=archived,
+                expected_root_lock=expected_root_lock,
+            )
+            if row is None:
+                current = self._repo.get_system(conn, user_id, system_id)
+                raise SystemRootConflict(lock_revision=(
+                    current["root_lock"] if current else None))
+            action = "system.archive" if archived else "system.restore"
+            self._evidence.emit_audit(
+                conn, actor_type="user", actor_id=user_id, action=action,
+                resource_type="trading_system", resource_id=system_id,
+                metadata={"archived": archived},
+            )
+            self._evidence.emit_outbox(
+                conn, user_id=user_id, stream_key=f"system:{system_id}",
+                aggregate_type="trading_system", aggregate_id=system_id,
+                event_type=action,
+                payload={"archived": archived},
+            )
+            return _system_summary(self._repo.get_system(conn, user_id, system_id))
 
     def get_draft(self, conn, user_id: str, system_id: str) -> dict:
         draft = self._repo.get_draft(conn, user_id, system_id)
@@ -158,6 +205,7 @@ class SystemsService:
             if int(expected_lock) != int(draft["lock_revision"]):
                 raise DraftConflict(lock_revision=draft["lock_revision"])
             parent_id = str(draft["current_revision_id"])
+            self._require_not_archived(conn, user_id, system_id)
             parent = self._repo.get_revision(conn, user_id, parent_id)
             content = self._repo.load_content(conn, user_id, system_id, parent_id)
             if system_fields:
@@ -208,6 +256,7 @@ class SystemsService:
             if int(expected_lock) != int(draft["lock_revision"]):
                 raise DraftConflict(lock_revision=draft["lock_revision"])
             current_id = str(draft["current_revision_id"])
+            self._require_not_archived(conn, user_id, system_id)
             parent = self._repo.get_revision(conn, user_id, current_id)
             source = self._repo.get_revision(conn, user_id, source_revision_id)
             if source is None or str(source["system_id"]) != system_id:
@@ -255,6 +304,7 @@ class SystemsService:
             if draft is None:
                 raise SystemNotFound("系统不存在")
             target = revision_id or str(draft["current_revision_id"])
+            self._require_not_archived(conn, user_id, system_id)
             if str(draft["current_revision_id"]) != str(target):
                 raise InvalidPatch("只能发布当前工作草稿指向的修订")
             existing = self._repo.get_release_for_revision(conn, user_id, target)
@@ -334,6 +384,7 @@ class SystemsService:
         with conn.transaction():
             self._evidence.set_app_user(conn, user_id)
             draft = self._repo.lock_draft(conn, user_id, system_id)
+            self._require_not_archived(conn, user_id, system_id)
             parent_id = str(draft["current_revision_id"])
             parent = self._repo.get_revision(conn, user_id, parent_id)
             content = self._repo.load_content(conn, user_id, system_id, parent_id)
@@ -351,6 +402,14 @@ class SystemsService:
     def _require_system(self, conn, user_id: str, system_id: str) -> None:
         if self._repo.get_system(conn, user_id, system_id) is None:
             raise SystemNotFound("系统不存在")
+
+    def _require_not_archived(self, conn, user_id: str, system_id: str) -> None:
+        """归档后的系统拒绝一切定义操作（后端设计 §8.2）。"""
+        system = self._repo.get_system(conn, user_id, system_id)
+        if system is None:
+            raise SystemNotFound("系统不存在")
+        if system["archived_at"] is not None:
+            raise SystemArchived()
 
     @staticmethod
     def _infer_change_source(ops: list[dict] | None) -> str:

@@ -272,3 +272,96 @@ def test_materials_create_revisions(app):
 def pytest_raises():
     import pytest
     return pytest.raises(psycopg.errors.RaiseException)
+
+
+# ── 归档 / 恢复（第 1 步 CRUD 补全）─────────────────────────────────────────
+def test_archive_blocks_definitions_and_restore_reopens(app):
+    with authed_client(app, "sys-archive@test.io") as (c, _):
+        system = create_system(c, name="归档测试", code="ARCV")
+        sid, root_lock = system["id"], system["lockRevision"]
+        draft = get_draft(c, sid)
+        assert patch_draft(c, sid, draft["lockRevision"],
+                           ops=[add_stage_op()]).status_code == 200
+
+        # 归档（If-Match = 根 lockRevision）
+        resp = c.patch(f"/api/v1/systems/{sid}", json={"archived": True},
+                       headers={"If-Match": str(root_lock)})
+        assert resp.status_code == 200, resp.text
+        archived = resp.json()["data"]["system"]
+        assert archived["archivedAt"] is not None
+        assert archived["lockRevision"] == root_lock + 1
+
+        # 归档后：修订 / 回退 / 发布 / 加材料全部拒绝
+        draft2 = get_draft(c, sid)
+        r1 = patch_draft(c, sid, draft2["lockRevision"], system={"name": "改名"})
+        assert r1.status_code == 409 and r1.json()["error"]["code"] == "SYSTEM_ARCHIVED"
+        r2 = c.post(f"/api/v1/systems/{sid}/draft:restore",
+                    json={"revision_id": draft2["revisionId"]},
+                    headers={"Idempotency-Key": f"rs-{uuid.uuid4().hex}",
+                             "If-Match": str(draft2["lockRevision"])})
+        assert r2.status_code == 409 and r2.json()["error"]["code"] == "SYSTEM_ARCHIVED"
+        r3 = c.post(f"/api/v1/systems/{sid}/releases", json={},
+                    headers={"Idempotency-Key": f"rl-{uuid.uuid4().hex}"})
+        assert r3.status_code == 409 and r3.json()["error"]["code"] == "SYSTEM_ARCHIVED"
+        r4 = c.post(f"/api/v1/systems/{sid}/materials",
+                    json={"label": "x", "text": "y"},
+                    headers={"Idempotency-Key": f"mt-{uuid.uuid4().hex}"})
+        assert r4.status_code == 409 and r4.json()["error"]["code"] == "SYSTEM_ARCHIVED"
+
+        # 读取不受限：草稿 / 修订史 / 发布史仍可读（归档不删历史）
+        assert c.get(f"/api/v1/systems/{sid}/draft").status_code == 200
+        assert len(c.get(f"/api/v1/systems/{sid}/revisions").json()["data"]["revisions"]) >= 1
+
+        # 恢复（用归档时推进后的根锁）
+        resp = c.patch(f"/api/v1/systems/{sid}", json={"archived": False},
+                       headers={"If-Match": str(root_lock + 1)})
+        assert resp.status_code == 200
+        assert resp.json()["data"]["system"]["archivedAt"] is None
+
+        # 恢复后修订重新可用
+        draft3 = get_draft(c, sid)
+        ok = patch_draft(c, sid, draft3["lockRevision"], system={"name": "恢复后改名"})
+        assert ok.status_code == 200 and ok.json()["data"]["result"]["changed"] is True
+
+
+def test_archive_root_lock_conflict_and_noop(app):
+    with authed_client(app, "sys-lock@test.io") as (c, _):
+        system = create_system(c, name="根锁测试", code="LOCK")
+        sid = system["id"]
+
+        # 根锁不匹配 → 409 SYSTEM_ROOT_CONFLICT
+        bad = c.patch(f"/api/v1/systems/{sid}", json={"archived": True},
+                      headers={"If-Match": "999"})
+        assert bad.status_code == 409
+        assert bad.json()["error"]["code"] == "SYSTEM_ROOT_CONFLICT"
+
+        # 重复归档 / 重复恢复是 no-op，不推进根锁
+        first = c.patch(f"/api/v1/systems/{sid}", json={"archived": True},
+                        headers={"If-Match": str(system["lockRevision"])})
+        assert first.status_code == 200
+        again = c.patch(f"/api/v1/systems/{sid}", json={"archived": True},
+                        headers={"If-Match": str(system["lockRevision"])})
+        assert again.status_code == 200
+        assert again.json()["data"]["system"]["lockRevision"] == system["lockRevision"] + 1
+
+        # archived: null → 返回当前摘要，不动状态
+        none_resp = c.patch(f"/api/v1/systems/{sid}", json={})
+        assert none_resp.status_code == 200
+        assert none_resp.json()["data"]["system"]["archivedAt"] is not None
+
+
+def test_list_filter_by_archive_status(app):
+    with authed_client(app, "sys-filter@test.io") as (c, _):
+        active = create_system(c, name="活跃", code="ACTV")
+        to_archive = create_system(c, name="待归档", code="GONE")
+        c.patch(f"/api/v1/systems/{to_archive['id']}", json={"archived": True},
+                headers={"If-Match": str(to_archive["lockRevision"])})
+
+        default = c.get("/api/v1/systems").json()["data"]["systems"]
+        assert [s["code"] for s in default] == ["ACTV"]
+        archived = c.get("/api/v1/systems?status=archived").json()["data"]["systems"]
+        assert [s["code"] for s in archived] == ["GONE"]
+        assert archived[0]["archivedAt"] is not None
+        all_sys = c.get("/api/v1/systems?status=all").json()["data"]["systems"]
+        assert {s["code"] for s in all_sys} == {"ACTV", "GONE"}
+        assert c.get("/api/v1/systems?status=bogus").status_code == 422

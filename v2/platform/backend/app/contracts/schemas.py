@@ -83,6 +83,11 @@ class DraftPatchRequest(BaseModel):
     summary: str = ""
 
 
+class SystemPatchRequest(BaseModel):
+    """根生命周期补丁：归档 / 恢复。None = 不变更（返回当前摘要）。"""
+    archived: bool | None = None
+
+
 class RestoreRequest(BaseModel):
     revision_id: str
 

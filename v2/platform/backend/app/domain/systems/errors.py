@@ -47,5 +47,25 @@ class DownstreamReference(Conflict):
         super().__init__(message)
 
 
+class SystemArchived(Conflict):
+    """归档后的系统拒绝一切定义操作（修订/发布/回退/试跑/计划）。"""
+
+    code = "SYSTEM_ARCHIVED"
+
+    def __init__(self, message: str = "系统已归档，不能修改定义；可先恢复系统"):
+        super().__init__(message)
+
+
+class SystemRootConflict(DomainError):
+    """根生命周期乐观锁冲突（PATCH /systems 的 If-Match）。"""
+
+    http_status = 409
+    code = "SYSTEM_ROOT_CONFLICT"
+
+    def __init__(self, message: str = "系统已被其他操作更新", *, lock_revision: int | None = None):
+        super().__init__(message)
+        self.details = {"lockRevision": lock_revision}
+
+
 class InvalidPatch(ValidationFailed):
     code = "INVALID_PATCH"

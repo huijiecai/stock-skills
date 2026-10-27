@@ -71,11 +71,18 @@ class SystemsRepository:
             (system_id, user_id),
         ).fetchone()
 
-    def list_systems(self, conn, user_id: str) -> list[dict]:
+    def list_systems(self, conn, user_id: str, status: str = "active") -> list[dict]:
+        """status: active（默认，未归档）| archived | all。"""
+        archive_clause = {
+            "active": "s.archived_at IS NULL",
+            "archived": "s.archived_at IS NOT NULL",
+            "all": "TRUE",
+        }[status]
         return conn.execute(
-            """
+            f"""
             SELECT s.id, r.name, r.icon_key, r.description, reg.code, r.revision_no,
                    r.created_at AS current_revision_at,
+                   s.archived_at,
                    (SELECT max(version) FROM system_releases WHERE system_id = s.id)
                        AS latest_release_version,
                    (SELECT rev.revision_no FROM system_releases rel
@@ -90,11 +97,26 @@ class SystemsRepository:
             JOIN system_drafts d ON d.system_id = s.id AND d.user_id = s.user_id
             JOIN system_revisions r ON r.id = d.current_revision_id
             JOIN system_code_registry reg ON reg.id = r.system_code_id
-            WHERE s.user_id = %s AND s.archived_at IS NULL
+            WHERE s.user_id = %s AND {archive_clause}
             ORDER BY last_activity_at DESC
             """,
             (user_id,),
         ).fetchall()
+
+    def set_archived(self, conn, user_id: str, system_id: str, *, archived: bool,
+                     expected_root_lock: int) -> dict | None:
+        """归档/恢复只改根生命周期并推进根乐观锁；0 行命中=系统不存在或根锁冲突。"""
+        set_clause = "archived_at = now()" if archived else "archived_at = NULL"
+        row = conn.execute(
+            f"""
+            UPDATE trading_systems
+               SET {set_clause}, lock_revision = lock_revision + 1
+             WHERE id = %(sid)s AND user_id = %(uid)s AND lock_revision = %(lock)s
+            RETURNING id, lock_revision, archived_at
+            """,
+            {"sid": system_id, "uid": user_id, "lock": expected_root_lock},
+        ).fetchone()
+        return dict(row) if row else None
 
     def code_available(self, conn, user_id: str, code: str, exclude_system_id: str | None) -> bool:
         row = conn.execute(
