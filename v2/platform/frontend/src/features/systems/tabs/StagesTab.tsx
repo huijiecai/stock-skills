@@ -483,7 +483,7 @@ function TriggerRow({ name, form, remove, upstream }: {
   return (
     <Space style={{ display: 'flex', marginBottom: 4, flexWrap: 'wrap' }} align="baseline">
       <Form.Item name={[name, 'trigger_type']} noStyle initialValue="schedule">
-        <Select style={{ width: 110 }} options={Object.entries(TRIGGER_TYPE_LABELS)
+        <Select style={{ width: 132 }} options={Object.entries(TRIGGER_TYPE_LABELS)
           .map(([value, label]) => ({ value, label }))} />
       </Form.Item>
       {t.trigger_type !== 'event' && (
