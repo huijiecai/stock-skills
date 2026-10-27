@@ -75,7 +75,8 @@ export interface StageOp {
   stage?: Partial<StageContent>
   stage_id?: string
   fields?: Partial<Pick<StageContent, 'name' | 'code' | 'icon_key' | 'description' | 'strategy_text'>>
-    & { outputs?: StageContent['outputs']; inputs?: StageContent['inputs'] }
+    & { outputs?: StageContent['outputs']; inputs?: StageContent['inputs']
+         triggers?: StageContent['triggers']; run_fields?: StageContent['run_fields'] }
   stage_ids?: string[]
   position?: number
 }

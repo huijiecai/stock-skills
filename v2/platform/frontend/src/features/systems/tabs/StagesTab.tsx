@@ -1,10 +1,43 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Button, Drawer, Empty, Form, Input, Popconfirm, Space, Table, Tag, Typography, message } from 'antd'
-import { useState } from 'react'
+import { Button, Checkbox, Drawer, Empty, Form, Input, Modal, Select, Space, Table, Tag, Typography, message } from 'antd'
+import type { FormInstance } from 'antd'
+import { useMemo, useState } from 'react'
 import { systemsApi } from '../../../api/endpoints'
-import type { Draft, StageOp } from '../../../api/types'
+import type { Draft, StageContent, StageOp } from '../../../api/types'
+import { STAGE_ICONS, stageIcon } from '../../../shared/systemIcons'
 
-/** 阶段编排：新建 / 编辑 / 删除 / 排序（删除只写草稿，短码退役不复用）。 */
+/** 阶段编排：新建 / 编辑 / 删除 / 排序（删除只写草稿并级联清理下游引用，短码退役不复用）。 */
+
+const ARTIFACT_TYPES = [
+  { value: 'document', label: '文档' },
+  { value: 'structured', label: '结构化结果' },
+  { value: 'table', label: '表格' },
+  { value: 'image', label: '图片' },
+  { value: 'file', label: '文件' },
+]
+const TRIGGER_TYPE_LABELS: Record<string, string> = {
+  schedule: '定时', event: '阶段事件', condition: '受控条件',
+}
+
+interface RefValue { source_stage_code: string; source_output_key: string; required: boolean }
+interface TriggerValue {
+  trigger_type: string
+  schedule_expression?: string
+  source_stage_code?: string
+  condition_expression?: string
+}
+interface RunFieldValue { field_key: string; label: string; required: boolean }
+interface StageFormValues {
+  code: string
+  name: string
+  description?: string
+  icon_key?: string
+  refs: RefValue[]
+  outputs: { output_key: string; name: string; artifact_type: string }[]
+  triggers: TriggerValue[]
+  run_fields: RunFieldValue[]
+}
+
 export function StagesTab({ systemId, draft, onError }: {
   systemId: string
   draft?: Draft
@@ -12,8 +45,12 @@ export function StagesTab({ systemId, draft, onError }: {
 }) {
   const qc = useQueryClient()
   const [editing, setEditing] = useState<{ mode: 'add' } | { mode: 'edit'; stageId: string } | null>(null)
+  const [removing, setRemoving] = useState<StageContent | null>(null)
 
-  const stages = [...(draft?.content.stages ?? [])].sort((a, b) => a.position - b.position)
+  const stages = useMemo(
+    () => [...(draft?.content.stages ?? [])].sort((a, b) => a.position - b.position),
+    [draft],
+  )
 
   const apply = useMutation({
     mutationFn: (ops: StageOp[]) => systemsApi.patchDraft(systemId, draft!.lockRevision,
@@ -24,6 +61,7 @@ export function StagesTab({ systemId, draft, onError }: {
       qc.invalidateQueries({ queryKey: ['revisions', systemId] })
       message.success(result.changed ? `已保存为修订 v${result.revisionNo}` : '内容没有变化')
       setEditing(null)
+      setRemoving(null)
     },
     onError,
   })
@@ -36,6 +74,40 @@ export function StagesTab({ systemId, draft, onError }: {
     ;[ids[i], ids[j]] = [ids[j], ids[i]]
     apply.mutate([{ op: 'reorder', stage_ids: ids }])
   }
+
+  /** 下游引用：被删阶段的输出/事件被哪些更晚阶段引用（删除时要级联清理）。 */
+  const downstreamRefs = useMemo(() => {
+    if (!removing) return []
+    return stages
+      .filter(s => s.stage_id !== removing.stage_id)
+      .map(s => ({
+        stage: s,
+        inputCount: s.inputs.filter(i => i.source_stage_code === removing.code).length,
+        triggerCount: s.triggers.filter(t => t.source_stage_code === removing.code).length,
+      }))
+      .filter(d => d.inputCount > 0 || d.triggerCount > 0)
+  }, [removing, stages])
+
+  const removeWithCleanup = () => {
+    if (!removing) return
+    const ops: StageOp[] = downstreamRefs.map(({ stage, triggerCount }) => ({
+      op: 'update' as const,
+      stage_id: stage.stage_id,
+      fields: {
+        inputs: stage.inputs.filter(i => i.source_stage_code !== removing.code),
+        ...(triggerCount
+          ? { triggers: stage.triggers.filter(t => t.source_stage_code !== removing.code) }
+          : {}),
+      },
+    }))
+    ops.push({ op: 'remove', stage_id: removing.stage_id })
+    apply.mutate(ops)
+  }
+
+  const editingStage = editing?.mode === 'edit' ? stages.find((s) => s.stage_id === editing.stageId) : undefined
+  const upstream = editingStage
+    ? stages.filter(s => s.position < editingStage.position)
+    : stages
 
   return (
     <div style={{ maxWidth: 860 }}>
@@ -55,9 +127,22 @@ export function StagesTab({ systemId, draft, onError }: {
             pagination={false}
             columns={[
               { title: '#', width: 48, render: (_, s) => s.position },
-              { title: '短码', width: 90, render: (_, s) => <Tag>{s.code}</Tag> },
-              { title: '名称', render: (_, s) => <strong>{s.name}</strong> },
+              {
+                title: '短码', width: 90,
+                render: (_, s) => <Tag>{s.code}</Tag>,
+              },
+              {
+                title: '名称', render: (_, s) => (
+                  <Space size={6}>
+                    {(() => { const { Icon, color } = stageIcon(s.icon_key); return (
+                      <span style={{ color, display: 'inline-flex' }}><Icon /></span>
+                    ) })()}
+                    <strong>{s.name}</strong>
+                  </Space>
+                ),
+              },
               { title: '说明', render: (_, s) => s.description || '—' },
+              { title: '触发', width: 90, render: (_, s) => s.triggers.length ? `${s.triggers.length} 条` : '手动' },
               {
                 title: '操作', width: 260,
                 render: (_, s) => (
@@ -67,13 +152,7 @@ export function StagesTab({ systemId, draft, onError }: {
                     </Button>
                     <Button size="small" onClick={() => move(s.stage_id, -1)}>上移</Button>
                     <Button size="small" onClick={() => move(s.stage_id, 1)}>下移</Button>
-                    <Popconfirm
-                      title="删除阶段？"
-                      description="只从当前草稿移除；短码退役不可复用；已发布版本与历史证据不受影响。"
-                      okText="删除" cancelText="取消"
-                      onConfirm={() => apply.mutate([{ op: 'remove', stage_id: s.stage_id }])}>
-                      <Button size="small" danger>删除</Button>
-                    </Popconfirm>
+                    <Button size="small" danger onClick={() => setRemoving(s)}>删除</Button>
                   </Space>
                 ),
               },
@@ -84,85 +163,172 @@ export function StagesTab({ systemId, draft, onError }: {
       <StageDrawer
         open={editing !== null}
         mode={editing?.mode ?? 'add'}
-        stage={editing?.mode === 'edit' ? stages.find((s) => s.stage_id === editing.stageId) : undefined}
+        stage={editingStage}
+        upstream={upstream}
         saving={apply.isPending}
         onClose={() => setEditing(null)}
         onSubmit={(values) => {
-          const outputs = (values.outputs ?? []).map((o) => ({
-            ...o, artifact_type: 'document',
+          const inputs = (values.refs ?? []).map(r => ({
+            input_key: `${r.source_stage_code}_${r.source_output_key}`.toLowerCase(),
+            source_stage_code: r.source_stage_code,
+            source_output_key: r.source_output_key,
+            required: r.required,
           }))
+          const payload = {
+            code: values.code, name: values.name,
+            icon_key: values.icon_key ?? 'stage',
+            description: values.description ?? '',
+            outputs: values.outputs ?? [],
+            inputs,
+            triggers: (values.triggers ?? []) as unknown as StageContent['triggers'],
+            run_fields: (values.run_fields ?? []) as unknown as StageContent['run_fields'],
+          }
           if (editing?.mode === 'add') {
-            apply.mutate([{ op: 'add', stage: { ...values, outputs } }])
+            apply.mutate([{ op: 'add', stage: payload }])
           } else if (editing?.mode === 'edit') {
-            apply.mutate([{
-              op: 'update',
-              stage_id: editing.stageId,
-              fields: {
-                name: values.name,
-                code: values.code,
-                description: values.description,
-                outputs,
-              },
-            }])
+            apply.mutate([{ op: 'update', stage_id: editing.stageId, fields: payload }])
           }
         }}
       />
+
+      <Modal
+        open={removing !== null}
+        title={removing ? <>从工作草稿中删除「{removing.name}」？</> : null}
+        okText="确认删除" cancelText="取消"
+        okButtonProps={{ danger: true }}
+        confirmLoading={apply.isPending}
+        onOk={removeWithCleanup}
+        onCancel={() => setRemoving(null)}
+      >
+        <div style={{ fontSize: 13.5, lineHeight: 1.9 }}>
+          {downstreamRefs.length > 0 && (
+            <p style={{ margin: 0, color: 'var(--p-orange)' }}>
+              还会级联清理 {downstreamRefs.length} 个下游阶段的引用：
+              {downstreamRefs.map(d =>
+                ` ${d.stage.name}（${d.inputCount} 条输入${d.triggerCount ? `、${d.triggerCount} 条事件触发` : ''}）`)},
+            </p>
+          )}
+          <p style={{ margin: 0 }}>
+            会删除——仅从<b>当前工作草稿</b>移除该阶段；短码退役，不可再次使用。
+          </p>
+          <p style={{ margin: 0, color: 'var(--p-muted)' }}>
+            会保留——已发布版本中的阶段快照、历史运行、运行产物与全部证据。
+          </p>
+        </div>
+      </Modal>
     </div>
   )
 }
 
-interface StageFormValues {
-  code: string
-  name: string
-  description?: string
-  outputs?: { output_key: string; name: string }[]
-}
-
-function StageDrawer({ open, mode, stage, saving, onClose, onSubmit }: {
+function StageDrawer({ open, mode, stage, upstream, saving, onClose, onSubmit }: {
   open: boolean
   mode: 'add' | 'edit'
-  stage?: { code: string; name: string; description: string; outputs: { output_key: string; name: string }[] }
+  stage?: StageContent
+  upstream: StageContent[]
   saving: boolean
   onClose: () => void
   onSubmit: (values: StageFormValues) => void
 }) {
   const [form] = Form.useForm<StageFormValues>()
+  const iconKey = Form.useWatch('icon_key', form)
+
+  const upstreamOutputs = useMemo(
+    () => upstream.flatMap(s => s.outputs.map(o => ({
+      stageCode: s.code, stageName: s.name,
+      outputKey: o.output_key, outputName: o.name, artifactType: o.artifact_type,
+    }))),
+    [upstream],
+  )
 
   return (
     <Drawer
       title={mode === 'add' ? '新建阶段' : '编辑阶段'}
       open={open}
       onClose={onClose}
-      width={460}
+      width={560}
       destroyOnHidden
     >
       <Form form={form} layout="vertical" preserve={false}
         initialValues={mode === 'edit' && stage ? {
           code: stage.code, name: stage.name, description: stage.description,
+          icon_key: stage.icon_key,
+          refs: stage.inputs.map(i => ({
+            source_stage_code: i.source_stage_code,
+            source_output_key: i.source_output_key,
+            required: i.required,
+          })),
           outputs: stage.outputs,
-        } : { outputs: [] }}
-        onFinish={(v) => onSubmit(v)}>
-        <Form.Item name="code" label="英文短码（首次运行后冻结，退役不可复用）"
-          rules={[
-            { required: true },
-            { pattern: /^[A-Z][A-Z0-9]{1,5}$/, message: '2–6 位，大写字母开头',
-              transform: (v: string) => v?.toUpperCase() },
-          ]}
-          normalize={(v: string) => v?.toUpperCase()}>
-          <Input placeholder="SIG" maxLength={6} />
-        </Form.Item>
-        <Form.Item name="name" label="阶段名称" rules={[{ required: true }]}>
-          <Input placeholder="例如：信号" />
+          triggers: stage.triggers as unknown as TriggerValue[],
+          run_fields: stage.run_fields as unknown as RunFieldValue[],
+        } : { outputs: [{ output_key: 'result', name: '结构化结果', artifact_type: 'structured' }],
+             refs: [], triggers: [], run_fields: [] }}
+        onFinish={v => onSubmit({
+          ...v,
+          // refs 行是自绘 checkbox，不经过 Form.Item 注册，需显式从 store 取值
+          refs: (form.getFieldValue('refs') ?? []) as RefValue[],
+        })}>
+        <Typography.Text type="secondary" style={{ fontSize: 12 }}>身份</Typography.Text>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 12 }}>
+          <Form.Item name="code" label="英文短码（首次运行后冻结，退役不可复用）"
+            rules={[
+              { required: true },
+              { pattern: /^[A-Z][A-Z0-9]{1,5}$/, message: '2–6 位，大写字母开头',
+                transform: (v: string) => v?.toUpperCase() },
+            ]}
+            normalize={(v: string) => v?.toUpperCase()}>
+            <Input placeholder="SIG" maxLength={6} />
+          </Form.Item>
+          <Form.Item name="name" label="阶段名称" rules={[{ required: true }]}>
+            <Input placeholder="例如：信号" />
+          </Form.Item>
+        </div>
+        <Form.Item name="icon_key" label="职能图标">
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            {Object.entries(STAGE_ICONS).map(([key, { Icon, color, zh }]) => (
+              <button key={key} type="button" className="system-icon" aria-label={`图标 ${zh}`}
+                aria-pressed={iconKey === key} title={zh}
+                style={{ border: iconKey === key ? `2px solid ${color}` : '1px solid var(--p-line)',
+                  background: iconKey === key ? `${color}12` : '#fff', cursor: 'pointer',
+                  width: 34, height: 34, borderRadius: 8, color, display: 'inline-flex',
+                  alignItems: 'center', justifyContent: 'center' }}
+                onClick={() => form.setFieldValue('icon_key', key)}>
+                <Icon />
+              </button>
+            ))}
+          </div>
         </Form.Item>
         <Form.Item name="description" label="阶段说明">
           <Input.TextArea rows={2} placeholder="这个阶段负责什么" />
         </Form.Item>
+
+        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+          输入引用（只能引用排在更前面的阶段的输出）
+        </Typography.Text>
+        <div style={{ border: '1px solid var(--p-line)', borderRadius: 8, padding: '8px 12px', marginBottom: 16 }}>
+          <Form.List name="refs">
+            {() => (
+              <>
+                {upstreamOutputs.length === 0
+                  ? <Typography.Text type="secondary" style={{ fontSize: 12.5 }}>
+                      这是首个阶段，没有可引用的上游输出。
+                    </Typography.Text>
+                  : upstreamOutputs.map(o => (
+                    <RefRow key={`${o.stageCode}.${o.outputKey}`} option={o} form={form} />
+                  ))}
+              </>
+            )}
+          </Form.List>
+        </div>
+
         <Form.List name="outputs">
           {(fields, { add, remove }) => (
-            <div>
+            <div style={{ marginBottom: 8 }}>
               <Space style={{ justifyContent: 'space-between', width: '100%', marginBottom: 4 }}>
-                <Typography.Text type="secondary">输出约定（供更晚的阶段引用）</Typography.Text>
-                <Button size="small" type="dashed" onClick={() => add({ output_key: '', name: '' })}>
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  输出约定（供更晚的阶段引用；短键创建后不可改）
+                </Typography.Text>
+                <Button size="small" type="dashed"
+                  onClick={() => add({ output_key: '', name: '', artifact_type: 'document' })}>
                   添加输出
                 </Button>
               </Space>
@@ -171,10 +337,15 @@ function StageDrawer({ open, mode, stage, saving, onClose, onSubmit }: {
                   <Form.Item name={[field.name, 'output_key']} noStyle
                     rules={[{ required: true, pattern: /^[a-z][a-z0-9_]{1,31}$/,
                       message: '小写字母开头' }]}>
-                    <Input placeholder="output_key" style={{ width: 160 }} />
+                    <Input placeholder="output_key" style={{ width: 150 }}
+                      disabled={mode === 'edit'}
+                      title={mode === 'edit' ? '输出短键创建后不可修改' : undefined} />
                   </Form.Item>
                   <Form.Item name={[field.name, 'name']} noStyle>
-                    <Input placeholder="名称" style={{ width: 140 }} />
+                    <Input placeholder="名称" style={{ width: 120 }} />
+                  </Form.Item>
+                  <Form.Item name={[field.name, 'artifact_type']} noStyle initialValue="document">
+                    <Select options={ARTIFACT_TYPES} style={{ width: 110 }} />
                   </Form.Item>
                   <Button size="small" type="text" danger onClick={() => remove(field.name)}>删</Button>
                 </Space>
@@ -182,10 +353,59 @@ function StageDrawer({ open, mode, stage, saving, onClose, onSubmit }: {
             </div>
           )}
         </Form.List>
-        <Form.Item name="triggers" label="定时触发（可选，cron 表达式；自动触发只在部署后生效）"
-          hidden>
-          <Input />
-        </Form.Item>
+
+        <Form.List name="triggers">
+          {(fields, { add, remove }) => (
+            <div style={{ marginBottom: 8 }}>
+              <Space style={{ justifyContent: 'space-between', width: '100%', marginBottom: 4 }}>
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  自动触发（可多条；部署后生效；不配则只能手动运行）
+                </Typography.Text>
+                <Button size="small" type="dashed"
+                  onClick={() => add({ trigger_type: 'schedule', schedule_expression: '' })}>
+                  添加触发
+                </Button>
+              </Space>
+              {fields.map((field) => (
+                <TriggerRow key={field.key} name={field.name} form={form} remove={remove}
+                  upstream={upstream} />
+              ))}
+            </div>
+          )}
+        </Form.List>
+
+        <Form.List name="run_fields">
+          {(fields, { add, remove }) => (
+            <div style={{ marginBottom: 8 }}>
+              <Space style={{ justifyContent: 'space-between', width: '100%', marginBottom: 4 }}>
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  运行前补充（运行者回答的问题；不配则直接运行）
+                </Typography.Text>
+                <Button size="small" type="dashed"
+                  onClick={() => add({ field_key: '', label: '', required: true })}>
+                  添加问题
+                </Button>
+              </Space>
+              {fields.map((field) => (
+                <Space key={field.key} style={{ display: 'flex', marginBottom: 4 }} align="baseline">
+                  <Form.Item name={[field.name, 'field_key']} noStyle
+                    rules={[{ required: true, pattern: /^[a-z][a-z0-9_]{1,31}$/,
+                      message: '小写字母开头' }]}>
+                    <Input placeholder="field_key" style={{ width: 130 }} />
+                  </Form.Item>
+                  <Form.Item name={[field.name, 'label']} noStyle rules={[{ required: true, message: '问题必填' }]}>
+                    <Input placeholder="向运行者提问，例如：今天重点盯哪个板块？" style={{ width: 210 }} />
+                  </Form.Item>
+                  <Form.Item name={[field.name, 'required']} noStyle valuePropName="checked">
+                    <Checkbox>必须回答</Checkbox>
+                  </Form.Item>
+                  <Button size="small" type="text" danger onClick={() => remove(field.name)}>删</Button>
+                </Space>
+              ))}
+            </div>
+          )}
+        </Form.List>
+
         <Space style={{ marginTop: 16 }}>
           <Button type="primary" htmlType="submit" loading={saving}>
             {mode === 'add' ? '创建阶段' : '保存修改'}
@@ -193,9 +413,91 @@ function StageDrawer({ open, mode, stage, saving, onClose, onSubmit }: {
           <Button onClick={onClose}>取消</Button>
         </Space>
         <Typography.Paragraph type="secondary" style={{ fontSize: 12, marginTop: 12 }}>
-          策略指令在「策略开发」里编辑。运行前补充字段与事件/条件触发随后续里程碑开放。
+          策略指令（这个阶段如何判断）在「策略开发」里编辑。
         </Typography.Paragraph>
       </Form>
     </Drawer>
+  )
+}
+
+/** 一条上游输出 = 一行「引用 checkbox + 必需 checkbox」（对齐原型 InputContractsEditor）。 */
+function RefRow({ option, form }: {
+  option: { stageCode: string; stageName: string; outputKey: string; outputName: string; artifactType: string }
+  form: FormInstance<StageFormValues>
+}) {
+  const refs = Form.useWatch('refs', form) ?? []
+  const rowKey = `${option.stageCode}.${option.outputKey}`
+  const index = refs.findIndex((r: RefValue) =>
+    r && r.source_stage_code === option.stageCode && r.source_output_key === option.outputKey)
+  const checked = index >= 0
+
+  const toggle = (next: boolean) => {
+    const list = [...refs]
+    if (next) {
+      list.push({ source_stage_code: option.stageCode, source_output_key: option.outputKey, required: true })
+    } else {
+      list.splice(index, 1)
+    }
+    form.setFieldValue('refs', list)
+  }
+  const toggleRequired = (next: boolean) => {
+    const list = [...refs]
+    if (index >= 0) list[index] = { ...list[index], required: next }
+    form.setFieldValue('refs', list)
+  }
+
+  const artifactZh = ARTIFACT_TYPES.find(t => t.value === option.artifactType)?.label ?? option.artifactType
+  return (
+    <div key={rowKey} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '5px 0' }}>
+      <Checkbox checked={checked} onChange={e => toggle(e.target.checked)}>
+        {option.stageName} / {option.outputName}
+        <span style={{ color: 'var(--p-soft)', marginLeft: 6, fontSize: 12 }}>
+          {option.outputKey} · {artifactZh}
+        </span>
+      </Checkbox>
+      <span style={{ flex: 1 }} />
+      <Checkbox checked={checked && refs[index]?.required} disabled={!checked}
+        onChange={e => toggleRequired(e.target.checked)}>
+        必需
+      </Checkbox>
+    </div>
+  )
+}
+
+/** 一条触发规则：类型选择 + 按类型展开字段（schedule/event/condition）。 */
+function TriggerRow({ name, form, remove, upstream }: {
+  name: number
+  form: FormInstance<StageFormValues>
+  remove: (index: number) => void
+  upstream: StageContent[]
+}) {
+  const triggers = Form.useWatch('triggers', form) ?? []
+  const t = (triggers[name] ?? {}) as TriggerValue
+
+  return (
+    <Space style={{ display: 'flex', marginBottom: 4, flexWrap: 'wrap' }} align="baseline">
+      <Form.Item name={[name, 'trigger_type']} noStyle initialValue="schedule">
+        <Select style={{ width: 110 }} options={Object.entries(TRIGGER_TYPE_LABELS)
+          .map(([value, label]) => ({ value, label }))} />
+      </Form.Item>
+      {t.trigger_type !== 'event' && (
+        <Form.Item name={[name, 'schedule_expression']} noStyle
+          rules={[{ required: true, message: '执行时机必填' }]}>
+          <Input placeholder="执行时机，如 cron：0 9 * * 1-5（工作日 9 点）" style={{ width: 250 }} />
+        </Form.Item>
+      )}
+      {t.trigger_type === 'event' && (
+        <Form.Item name={[name, 'source_stage_code']} noStyle rules={[{ required: true, message: '来源阶段必选' }]}>
+          <Select style={{ width: 250 }} placeholder="来源阶段（必须排在更前）"
+            options={upstream.map(s => ({ value: s.code, label: `${s.name}（${s.code}）` }))} />
+        </Form.Item>
+      )}
+      {t.trigger_type === 'condition' && (
+        <Form.Item name={[name, 'condition_expression']} noStyle rules={[{ required: true, message: '条件表达式必填' }]}>
+          <Input placeholder="受控条件表达式" style={{ width: 250 }} />
+        </Form.Item>
+      )}
+      <Button size="small" type="text" danger onClick={() => remove(name)}>删</Button>
+    </Space>
   )
 }
