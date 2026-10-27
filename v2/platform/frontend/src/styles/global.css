@@ -86,3 +86,7 @@
 }
 .system-context-fact small { font-size: 9px; }
 .system-context-fact b { font-size: 10px; }
+
+/* 状态标签与系统标题同行同基线（不受两行名字块高度影响） */
+.system-title-status { margin-left: 4px; vertical-align: middle; }
+.system-title-status .status-tag { vertical-align: middle; }

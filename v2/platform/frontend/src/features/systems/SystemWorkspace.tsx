@@ -89,10 +89,10 @@ export function SystemWorkspace() {
               <i className="system-code-chip" title="系统短名 · 首次运行后冻结，用于运行编号">
                 {system.data?.code}
               </i>
+              {status && <span className="system-title-status"><StatusTag status={status} /></span>}
             </h1>
             <small>交易系统工作区</small>
           </div>
-          {status && <StatusTag status={status} />}
           <span className="system-context-fact">
             <small>发布版</small>
             <b>{system.data?.latestReleaseVersion != null
