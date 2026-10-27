@@ -1,14 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Button, Card, Input, List, Modal, Space, Tag, Typography, message } from 'antd'
+import { ExclamationCircleOutlined, SafetyCertificateOutlined } from '@ant-design/icons'
+import { Button, Input, Modal, Space, Typography, message } from 'antd'
 import { useState } from 'react'
 import { systemsApi } from '../../../api/endpoints'
 import type { Draft } from '../../../api/types'
 
-/** 发布版本：草稿修订历史 + 回退 + 整套发布（发布意图随版本冻结）。 */
-export function ReleasesTab({ systemId, draft, onError }: {
+/** 发布版本：结构对齐原型 Versions 页——版本列表（version-row）+ 修订历史 + 整套发布。 */
+export function ReleasesTab({ systemId, draft, onError, stageCount }: {
   systemId: string
   draft?: Draft
   onError: (e: Error) => void
+  stageCount?: number
 }) {
   const qc = useQueryClient()
   const [releaseTarget, setReleaseTarget] = useState<string | null>(null)
@@ -29,12 +31,12 @@ export function ReleasesTab({ systemId, draft, onError }: {
 
   const release = useMutation({
     mutationFn: (payload: Record<string, string>) => systemsApi.createRelease(systemId, payload),
-    onSuccess: (release) => {
+    onSuccess: (rel) => {
       qc.invalidateQueries({ queryKey: ['releases', systemId] })
       qc.invalidateQueries({ queryKey: ['revisions', systemId] })
       qc.invalidateQueries({ queryKey: ['system', systemId] })
       qc.invalidateQueries({ queryKey: ['draft', systemId] })
-      message.success(`已发布 v${release.version}（不可变版本）`)
+      message.success(`已发布 v${rel.version}（不可变版本）`)
       setReleaseTarget(null)
     },
     onError,
@@ -42,78 +44,103 @@ export function ReleasesTab({ systemId, draft, onError }: {
 
   const currentRevisionId = draft?.revisionId
   const currentReleased = revisions.data?.find((r) => r.id === currentRevisionId)?.releasedVersion
+  const stages = stageCount ?? draft?.content.stages.length ?? 0
+  const nextVersion = releases.data?.length ? `v${(releases.data[0].version ?? 0) + 1}` : 'v1'
+  const canPublish = stages > 0 && !currentReleased
+  const hasDraftChanges = (draft?.revisionNo ?? 0) > 0 && !currentReleased
 
   return (
-    <Space direction="vertical" className="workspace-content" style={{ width: '100%' }} size={16}>
-      <Card size="small" title="整套发布"
-        extra={currentReleased
-          ? <Tag color="blue">当前草稿修订已发布为 v{currentReleased}（内容未变时不能重复发布）</Tag>
-          : <Tag color="orange">当前草稿有未发布修改</Tag>}>
-        <Space>
-          <Button type="primary"
-            onClick={() => setReleaseTarget(currentRevisionId ?? null)}>
-            发布整套系统
-          </Button>
-          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-            发布会冻结整套系统为不可变版本；只有发布版本能被部署到账户（M4）
-          </Typography.Text>
-        </Space>
-      </Card>
+    <section className="workspace-content">
+      <div className="content-heading">
+        <div>
+          <div className="eyebrow">发布版本</div>
+          <h2>发布的是整套系统快照</h2>
+          <p className="content-lead">
+            阶段顺序、策略、输入输出、触发规则一次冻结，发布后不可修改；只有发布版本能被部署到账户。
+          </p>
+        </div>
+        <button className="primary-button" disabled={!canPublish}
+          onClick={() => setReleaseTarget(currentRevisionId ?? null)}>
+          <SafetyCertificateOutlined />检查并发布 {nextVersion}
+        </button>
+      </div>
 
-      <Card size="small" title="修订历史（每次实际内容的保存都是一条不可变修订）">
-        <List
-          dataSource={revisions.data ?? []}
-          renderItem={(r) => (
-            <List.Item actions={[
-              r.id !== currentRevisionId && (
-                <Button key="restore" size="small"
+      {!canPublish && hasDraftChanges && stages === 0 && (
+        <div className="publish-blocker">
+          <ExclamationCircleOutlined />
+          <span>
+            <b>发布前检查未通过</b>
+            <small>至少建立一个阶段，才能发布整套系统</small>
+          </span>
+        </div>
+      )}
+      {currentReleased && (
+        <div className="publish-blocker">
+          <ExclamationCircleOutlined />
+          <span>
+            <b>当前草稿修订已发布为 v{currentReleased}</b>
+            <small>内容没有变化时不能重复发布；修改草稿后会生成新修订，再发布下一版</small>
+          </span>
+        </div>
+      )}
+
+      <div className="version-list">
+        {(releases.data ?? []).map((r, index) => (
+          <div className={`version-row ${index === 0 ? 'current' : ''}`} key={r.id}>
+            <span className="version-number">v{r.version}</span>
+            <span>
+              <b>{index === 0 ? '当前发布版' : '历史发布版'}</b>
+              <small>{r.problemStatement || '整套系统不可变快照'}</small>
+            </span>
+            <span>{new Date(r.publishedAt).toLocaleDateString('zh-CN')}</span>
+            <span>{index === 0 ? '运行计划（M4）' : `修订 v${r.revisionNo}`}</span>
+          </div>
+        ))}
+        {(releases.data?.length ?? 0) === 0 && (
+          <div className="version-row">
+            <span className="version-number">—</span>
+            <span>
+              <b>还没有发布版本</b>
+              <small>完成至少一个阶段后，发布第一个不可变快照。</small>
+            </span>
+            <span />
+            <span />
+          </div>
+        )}
+      </div>
+
+      <div className="content-heading" style={{ marginTop: 28 }}>
+        <div>
+          <div className="eyebrow">修订历史</div>
+          <h2 style={{ fontSize: 20 }}>每次实际内容的保存都是一条不可变修订</h2>
+        </div>
+      </div>
+      <div className="version-list">
+        {(revisions.data ?? []).map((r) => (
+          <div className={`version-row ${r.id === currentRevisionId ? 'current' : ''}`} key={r.id}>
+            <span className="version-number">v{r.revisionNo}</span>
+            <span>
+              <b>{changeSourceLabel(r.changeSource)}{r.id === currentRevisionId ? ' · 当前草稿' : ''}</b>
+              <small>{new Date(r.createdAt).toLocaleString('zh-CN')}{r.releasedVersion ? ` · 已发布 v${r.releasedVersion}` : ''}</small>
+            </span>
+            <span />
+            <span>
+              {r.id !== currentRevisionId && (
+                <button className="text-button" disabled={restore.isPending}
                   onClick={() => restore.mutate(r.id)}>
                   以此内容创建新修订
-                </Button>
-              ),
-            ]}>
-              <Space wrap>
-                <Tag>v{r.revisionNo}</Tag>
-                {r.releasedVersion && <Tag color="blue">已发布 v{r.releasedVersion}</Tag>}
-                <Tag>{changeSourceLabel(r.changeSource)}</Tag>
-                <span style={{ fontSize: 12, color: '#888' }}>
-                  {new Date(r.createdAt).toLocaleString('zh-CN')}
-                </span>
-                {r.id === currentRevisionId && <Tag color="green">当前草稿</Tag>}
-              </Space>
-            </List.Item>
-          )}
-        />
-      </Card>
+                </button>
+              )}
+            </span>
+          </div>
+        ))}
+      </div>
 
-      <Card size="small" title="发布历史">
-        <List
-          dataSource={releases.data ?? []}
-          locale={{ emptyText: '还没有发布' }}
-          renderItem={(r) => (
-            <List.Item>
-              <Space>
-                <Tag color="blue">v{r.version}</Tag>
-                <span>修订 v{r.revisionNo}</span>
-                {r.problemStatement && <span style={{ color: '#666' }}>{r.problemStatement}</span>}
-                <span style={{ fontSize: 12, color: '#888' }}>
-                  {new Date(r.publishedAt).toLocaleString('zh-CN')}
-                </span>
-              </Space>
-            </List.Item>
-          )}
-        />
-      </Card>
-
-      <Modal
-        title="发布整套系统"
-        open={releaseTarget !== null}
-        onCancel={() => setReleaseTarget(null)}
-        footer={null}
-      >
+      <Modal title="发布整套系统" open={releaseTarget !== null}
+        onCancel={() => setReleaseTarget(null)} footer={null}>
         <ReleaseForm submitting={release.isPending} onFinish={(v) => release.mutate(v)} />
       </Modal>
-    </Space>
+    </section>
   )
 }
 

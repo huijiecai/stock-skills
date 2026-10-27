@@ -100,22 +100,14 @@ export function OverviewTab({ systemId, onTab }: { systemId: string; onTab?: (ta
                     <span>当前工作草稿的编排</span>
                   </div>
                 </div>
-                <div style={{ display: 'grid', gap: 0 }}>
+                <div className="release-stage-list">
                   {stages.map((st, i) => (
-                    <div key={st.stage_id}
-                      style={{ display: 'flex', alignItems: 'center', gap: 10,
-                        padding: '9px 0', borderTop: i === 0 ? 'none' : '1px solid var(--p-line-strong)' }}>
-                      <span style={{ width: 20, height: 20, borderRadius: 6, flex: 'none',
-                        background: 'var(--p-blue-soft)', color: 'var(--p-blue)',
-                        fontSize: 11, display: 'inline-flex', alignItems: 'center',
-                        justifyContent: 'center' }}>{i + 1}</span>
-                      <strong style={{ fontSize: 13 }}>{st.name}</strong>
-                      <span className="p-chip p-chip-gray">{st.code}</span>
-                      <span style={{ color: 'var(--p-muted)', fontSize: 12, flex: 1,
-                        overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                        {st.description || '（无说明）'}
-                      </span>
-                      <span className="p-chip p-chip-gray">{st.outputs.length} 输出</span>
+                    <div key={st.stage_id}>
+                      <span>{String(i + 1).padStart(2, '0')}</span>
+                      <div>
+                        <b>{st.name} · {st.code}</b>
+                        <small>{st.outputs.length} 项输出 · {st.triggers.length ? `${st.triggers.length} 条触发` : '手动运行'}{st.description ? ` · ${st.description}` : ''}</small>
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -131,21 +123,27 @@ export function OverviewTab({ systemId, onTab }: { systemId: string; onTab?: (ta
                 </div>
                 {releaseCount === 0
                   ? (
-                      <p style={{ color: 'var(--p-muted)', fontSize: 12.5, margin: '4px 0 0', lineHeight: 1.8 }}>
+                      <p style={{ color: 'var(--p-muted)', fontSize: 12, margin: '4px 0 0', lineHeight: 1.8 }}>
                         还没有发布版本。草稿阶段可以自由修改；发布会冻结整套系统为不可变版本。
                       </p>
                     )
                   : (
-                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
-                        {releases.data!.map((r) => (
-                          <span key={r.id} className="p-chip p-chip-blue" title={r.problemStatement}>
-                            v{r.version} · {new Date(r.publishedAt).toLocaleDateString('zh-CN')}
-                          </span>
+                      <div className="version-list" style={{ marginTop: 12 }}>
+                        {releases.data!.slice(0, 3).map((r, index) => (
+                          <div className={`version-row ${index === 0 ? 'current' : ''}`} key={r.id}>
+                            <span className="version-number">v{r.version}</span>
+                            <span>
+                              <b>{index === 0 ? '当前发布版' : '历史发布版'}</b>
+                              <small>{r.problemStatement || '不可变快照'}</small>
+                            </span>
+                            <span>{new Date(r.publishedAt).toLocaleDateString('zh-CN')}</span>
+                            <span />
+                          </div>
                         ))}
                       </div>
                     )}
                 <div className="discipline-line" style={{ marginTop: 14 }}>
-                  归档与恢复在页面底部「危险操作」区。
+                  归档与恢复在页面底部「危险操作」区；完整历史在「发布版本」页。
                 </div>
               </div>
             </div>
