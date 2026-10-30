@@ -57,7 +57,7 @@ describe('StagesTab（阶段编排）', () => {
     const user = userEvent.setup()
     renderTab()
     expect(screen.getByText('扫描')).toBeInTheDocument()
-    expect(screen.getByText(/定时 0 9 \* \* 1-5/)).toBeInTheDocument()  // SCN 的定时触发线
+    expect(screen.getByText(/定时 工作日 09:00/)).toBeInTheDocument()  // SCN 的定时触发线（cron 人性化显示）
 
     // 删除被 SIG 引用的 SCN → 确认弹窗展示级联清理说明
     await user.click(withinNode('扫描', '删除'))
@@ -78,7 +78,7 @@ describe('StagesTab（阶段编排）', () => {
     renderTab()
     await user.click(screen.getByRole('button', { name: /新建阶段/ }))
 
-    await user.type(screen.getByLabelText(/英文短码/), 'RVK')
+    await user.type(screen.getByLabelText(/阶段短名/), 'RVK')
     await user.type(screen.getByLabelText(/阶段名称/), '复核')
 
     // 输入引用：勾选「扫描 / 结构化结果」（未勾选行的必需开关禁用，勾选后默认必需）
@@ -103,8 +103,8 @@ describe('StagesTab（阶段编排）', () => {
     const keyInput = screen.getByDisplayValue('signal') as HTMLInputElement
     expect(keyInput).toBeDisabled()
 
-    // 添加一条运行前补充
-    await user.click(screen.getByRole('button', { name: /添加问题/ }))
+    // 运行前补充默认关闭，开启后自动出现一行空白问题
+    await user.click(screen.getByRole('checkbox', { name: '开启运行前补充' }))
     await user.type(screen.getByPlaceholderText('field_key'), 'focus')
     await user.type(screen.getByPlaceholderText(/向运行者提问/), '今天盯哪个板块？')
 

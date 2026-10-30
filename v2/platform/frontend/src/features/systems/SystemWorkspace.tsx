@@ -142,7 +142,8 @@ export function SystemWorkspace() {
               unpublishedChanges={system.data?.unpublishedChanges ?? 0} />
           )}
           {tab === 'stages' && (
-            <StagesTab systemId={systemId} draft={draft.data} onError={handleDraftError} />
+            <StagesTab systemId={systemId} draft={draft.data}
+              unpublishedChanges={system.data?.unpublishedChanges ?? 0} onError={handleDraftError} />
           )}
           {tab === 'trials' && (
             <div className="empty-state">

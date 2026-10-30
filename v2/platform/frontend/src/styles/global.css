@@ -91,65 +91,33 @@
 .system-title-status { margin-left: 4px; vertical-align: middle; }
 .system-title-status .status-tag { vertical-align: middle; }
 
-/* 阶段抽屉表单：统一栅格行体系（所有行共用列轨道，杜绝错位） */
-.stage-form-section {
-  margin: 18px 0 10px;
-  padding-bottom: 7px;
-  border-bottom: 1px solid var(--p-line);
+/* 阶段抽屉：直接复用原型 stage-editor 的结构类（form-section / output-row /
+   input-contract-options / stage-rule-row / switch），这里只做 AntD 控件的适配层 */
+.stage-editor-body .ant-form-item-label > label {
+  color: var(--p-muted);
   font-size: 11px;
   font-weight: 700;
-  color: var(--p-muted);
-  letter-spacing: .04em;
 }
-.stage-form-section:first-child { margin-top: 2px; }
-.stage-form-section.with-action {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+.stage-editor-body .stage-editor-identity {
+  grid-template-columns: minmax(150px, .8fr) minmax(220px, 1.2fr);
 }
-.stage-form-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  column-gap: 12px;
-}
-.stage-form-row {
-  display: grid;
-  gap: 8px;
-  align-items: center;
-  margin-bottom: 8px;
-}
-.stage-form-row.cols-4 { grid-template-columns: 148px minmax(0, 1fr) 128px 40px; }
-.stage-form-row.cols-3 { grid-template-columns: 132px minmax(0, 1fr) 40px; }
-.stage-form-row.cols-rf { grid-template-columns: 148px minmax(0, 1fr) 88px 40px; }
-.stage-form-row .ant-form-item { margin: 0; }
-.stage-form-row .ant-select, .stage-form-row .ant-input { width: 100%; }
-.stage-form-row .row-label {
+.stage-editor-body .stage-editor-identity label { margin-top: 0; }
+.stage-editor-body .stage-editor-identity .ant-form-item { margin: 0; }
+.stage-editor-body .ant-form-item-extra { min-height: 0; margin-top: 4px; }
+/* 原型行内控件 36px 高，AntD 默认 32px——统一压回 32 保持行内等高 */
+.stage-editor-body .output-row .ant-input,
+.stage-editor-body .stage-rule-row .ant-input { height: 32px; font-size: 12px; }
+.stage-editor-body .output-row .ant-select,
+.stage-editor-body .stage-rule-row .ant-select { width: 100%; font-size: 12px; }
+.stage-editor-body .output-row .ant-form-item,
+.stage-editor-body .stage-rule-row .ant-form-item { margin: 0; }
+.stage-editor-body .run-field-row { grid-template-columns: minmax(0, 1fr) 128px auto 28px; }
+.stage-editor-body .run-field-row .mini-key { font-family: 'DM Mono', monospace; }
+.stage-editor-caption {
   font-size: 11px;
   color: var(--p-muted);
-  text-align: right;
-  padding-right: 2px;
+  white-space: nowrap;
 }
-.stage-form-box {
-  border: 1px solid var(--p-line);
-  border-radius: 8px;
-  padding: 6px 12px;
-  margin-bottom: 4px;
-}
-.stage-form-ref-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 5px 0;
-  min-height: 34px;
-}
-.stage-form-ref-row .ant-checkbox-wrapper { flex: 1; min-width: 0; }
-.stage-form-ref-row .ref-row-meta {
-  margin-left: 6px;
-  color: var(--p-soft);
-  font-size: 11px;
-  font-family: 'DM Mono', monospace;
-}
-.stage-form-trigger { margin-bottom: 8px; }
 .stage-form-footer {
   display: flex;
   align-items: center;
@@ -158,4 +126,15 @@
   margin-top: 20px;
   padding-top: 14px;
   border-top: 1px solid var(--p-line);
+}
+
+/* 编排板在内容区内居中（920 板宽 vs 973 内容宽的 53px 空隙不再贴左） */
+.orchestration-board { margin-inline: auto; }
+
+/* 抽屉表单标签与控件间距（AntD label 默认间距在混合样式环境下丢失，显式恢复） */
+.ant-drawer .ant-form-item-label {
+  padding-bottom: 6px;
+}
+.ant-drawer .ant-form-item {
+  margin-bottom: 14px;
 }
