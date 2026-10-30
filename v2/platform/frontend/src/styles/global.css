@@ -128,8 +128,7 @@
   border-top: 1px solid var(--p-line);
 }
 
-/* 编排板在内容区内居中（920 板宽 vs 973 内容宽的 53px 空隙不再贴左） */
-.orchestration-board { margin-inline: auto; }
+/* 编排板遵循原型：920 板宽在 stages-page 内冲左，与汇总条左缘对齐（大屏不居中） */
 
 /* 抽屉表单标签与控件间距（AntD label 默认间距在混合样式环境下丢失，显式恢复） */
 .ant-drawer .ant-form-item-label {
