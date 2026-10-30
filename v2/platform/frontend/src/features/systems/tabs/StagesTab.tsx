@@ -319,7 +319,9 @@ function StageDrawer({ open, mode, stage, stages, upstream, saving, onClose, onD
   const [form] = Form.useForm<StageFormValues>()
   const iconKey = Form.useWatch('icon_key', form)
   const codeValue = Form.useWatch('code', form) ?? ''
-  const refsCount = (Form.useWatch('refs', form) ?? []).length
+  // 引用勾选不能走 form store：refs 无 Form.Item 注册，setFieldValue 后 useWatch
+  // 收不到通知，勾选框会被弹回未选中（真机上表现为"点不动"）。本地 state 直管。
+  const [refs, setRefs] = useState<RefValue[]>([])
   const [autoRun, setAutoRun] = useState(false)
   const [needRunFields, setNeedRunFields] = useState(false)
 
@@ -327,10 +329,17 @@ function StageDrawer({ open, mode, stage, stages, upstream, saving, onClose, onD
   useEffect(() => {
     if (open) {
       form.resetFields()
+      setRefs(mode === 'edit' && stage
+        ? stage.inputs.map(i => ({
+            source_stage_code: i.source_stage_code,
+            source_output_key: i.source_output_key,
+            required: i.required,
+          }))
+        : [])
       setAutoRun((stage?.triggers.length ?? 0) > 0)
       setNeedRunFields((stage?.run_fields.length ?? 0) > 0)
     }
-  }, [open, stage, form])
+  }, [open, stage, form, mode])
 
   const upstreamOutputs = useMemo(
     () => upstream.flatMap(s => s.outputs.map(o => ({
@@ -359,23 +368,18 @@ function StageDrawer({ open, mode, stage, stages, upstream, saving, onClose, onD
         initialValues={mode === 'edit' && stage ? {
           code: stage.code, name: stage.name, description: stage.description,
           icon_key: stage.icon_key,
-          refs: stage.inputs.map(i => ({
-            source_stage_code: i.source_stage_code,
-            source_output_key: i.source_output_key,
-            required: i.required,
-          })),
           outputs: stage.outputs,
           triggers: stage.triggers as unknown as TriggerValue[],
           run_fields: stage.run_fields as unknown as RunFieldValue[],
         } : { outputs: [{ output_key: 'result', name: '结构化结果', artifact_type: 'structured' }],
-             refs: [], triggers: [], run_fields: [] }}
+             triggers: [], run_fields: [] }}
         onFinish={() => {
-          // getFieldsValue(true) 连未注册字段一并返回：refs 自绘行、
-          // Select/Checkbox 在部分时序下未完成注册，统一从 store 全量取值
+          // getFieldsValue(true) 连未注册字段一并返回：Select/Checkbox
+          // 在部分时序下未完成注册，统一从 store 全量取值；引用走本地 state
           const all = form.getFieldsValue(true) as StageFormValues
           onSubmit({
             ...all,
-            refs: (all.refs ?? []) as RefValue[],
+            refs,
             triggers: (autoRun ? all.triggers ?? [] : []) as TriggerValue[],
             run_fields: (needRunFields ? all.run_fields ?? [] : []) as RunFieldValue[],
           })
@@ -454,14 +458,14 @@ function StageDrawer({ open, mode, stage, stages, upstream, saving, onClose, onD
         <div className="form-section input-contract-section">
           <div className="form-label-row">
             <span className="form-label">上游输入契约</span>
-            <span>{refsCount} 项</span>
+            <span>{refs.length} 项</span>
           </div>
           <p className="form-helper">只引用排在当前阶段之前的稳定输出；这与自动触发相互独立。</p>
           {upstreamOutputs.length === 0
             ? <div className="input-contract-empty">这是首个阶段，没有可引用的上游输出。</div>
             : <div className="input-contract-options">
                 {upstreamOutputs.map(o => (
-                  <RefRow key={`${o.stageCode}.${o.outputKey}`} option={o} form={form} />
+                  <RefRow key={`${o.stageCode}.${o.outputKey}`} option={o} refs={refs} onChange={setRefs} />
                 ))}
               </div>}
         </div>
@@ -576,29 +580,31 @@ function StageDrawer({ open, mode, stage, stages, upstream, saving, onClose, onD
   )
 }
 
-/** 一条上游输出 = 一张可勾选卡片（引用 checkbox + 选中后出现的必需开关）。 */
-function RefRow({ option, form }: {
+/** 一条上游输出 = 一张可勾选卡片（引用 checkbox + 选中后出现的必需开关）；
+ *  勾选状态由父组件本地 state 管理。 */
+function RefRow({ option, refs, onChange }: {
   option: { stageCode: string; stageName: string; outputKey: string; outputName: string; artifactType: string }
-  form: FormInstance<StageFormValues>
+  refs: RefValue[]
+  onChange: (next: RefValue[]) => void
 }) {
-  const refs = Form.useWatch('refs', form) ?? []
-  const index = refs.findIndex((r: RefValue) =>
-    r && r.source_stage_code === option.stageCode && r.source_output_key === option.outputKey)
+  const index = refs.findIndex(r =>
+    r.source_stage_code === option.stageCode && r.source_output_key === option.outputKey)
   const checked = index >= 0
+  const selected = refs[index]
 
   const toggle = (next: boolean) => {
-    const list = [...refs]
     if (next) {
-      list.push({ source_stage_code: option.stageCode, source_output_key: option.outputKey, required: true })
+      onChange([...refs, { source_stage_code: option.stageCode, source_output_key: option.outputKey, required: true }])
     } else {
-      list.splice(index, 1)
+      onChange(refs.filter(r => r !== selected))
     }
-    form.setFieldValue('refs', list)
   }
   const toggleRequired = (next: boolean) => {
-    const list = [...refs]
-    if (index >= 0) list[index] = { ...list[index], required: next }
-    form.setFieldValue('refs', list)
+    if (index >= 0) {
+      const list = [...refs]
+      list[index] = { ...list[index], required: next }
+      onChange(list)
+    }
   }
 
   const artifactZh = ARTIFACT_TYPES.find(t => t.value === option.artifactType)?.label ?? option.artifactType
@@ -613,7 +619,7 @@ function RefRow({ option, form }: {
       </label>
       {checked && (
         <label className="input-required-toggle">
-          <input type="checkbox" checked={refs[index]?.required ?? true}
+          <input type="checkbox" checked={selected?.required ?? true}
             onChange={e => toggleRequired(e.target.checked)} />
           必需
         </label>

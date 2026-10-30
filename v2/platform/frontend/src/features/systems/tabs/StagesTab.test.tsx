@@ -81,8 +81,13 @@ describe('StagesTab（阶段编排）', () => {
     await user.type(screen.getByLabelText(/阶段短名/), 'RVK')
     await user.type(screen.getByLabelText(/阶段名称/), '复核')
 
-    // 输入引用：勾选「扫描 / 结构化结果」（未勾选行的必需开关禁用，勾选后默认必需）
-    await user.click(screen.getByRole('checkbox', { name: /扫描 \/ 结构化结果/ }))
+    // 输入引用：勾选「扫描 / 结构化结果」——勾选状态必须真实保持（曾经因
+    // 未注册字段的 useWatch 不更新，勾选框被弹回未选中，表现为"点不动"）
+    const refCheckbox = screen.getByRole('checkbox', { name: /扫描 \/ 结构化结果/ })
+    await user.click(refCheckbox)
+    expect(refCheckbox).toBeChecked()
+    const requiredToggle = screen.getByRole('checkbox', { name: '必需' })
+    expect(requiredToggle).toBeChecked()
 
     await user.click(screen.getByRole('button', { name: /创建阶段/ }))
     await waitFor(() => expect(patchDraft).toHaveBeenCalled())

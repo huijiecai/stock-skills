@@ -128,7 +128,8 @@
   border-top: 1px solid var(--p-line);
 }
 
-/* 编排板遵循原型：920 板宽在 stages-page 内冲左，与汇总条左缘对齐（大屏不居中） */
+/* 编排板（用户要求）：卡片放宽到与汇总条同宽，两侧对齐（原型为 920 冲左） */
+.orchestration-board { max-width: none; }
 
 /* 抽屉表单标签与控件间距（AntD label 默认间距在混合样式环境下丢失，显式恢复） */
 .ant-drawer .ant-form-item-label {
