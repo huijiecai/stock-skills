@@ -90,3 +90,72 @@
 /* 状态标签与系统标题同行同基线（不受两行名字块高度影响） */
 .system-title-status { margin-left: 4px; vertical-align: middle; }
 .system-title-status .status-tag { vertical-align: middle; }
+
+/* 阶段抽屉表单：统一栅格行体系（所有行共用列轨道，杜绝错位） */
+.stage-form-section {
+  margin: 18px 0 10px;
+  padding-bottom: 7px;
+  border-bottom: 1px solid var(--p-line);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--p-muted);
+  letter-spacing: .04em;
+}
+.stage-form-section:first-child { margin-top: 2px; }
+.stage-form-section.with-action {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.stage-form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 12px;
+}
+.stage-form-row {
+  display: grid;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.stage-form-row.cols-4 { grid-template-columns: 148px minmax(0, 1fr) 128px 40px; }
+.stage-form-row.cols-3 { grid-template-columns: 132px minmax(0, 1fr) 40px; }
+.stage-form-row.cols-rf { grid-template-columns: 148px minmax(0, 1fr) 88px 40px; }
+.stage-form-row .ant-form-item { margin: 0; }
+.stage-form-row .ant-select, .stage-form-row .ant-input { width: 100%; }
+.stage-form-row .row-label {
+  font-size: 11px;
+  color: var(--p-muted);
+  text-align: right;
+  padding-right: 2px;
+}
+.stage-form-box {
+  border: 1px solid var(--p-line);
+  border-radius: 8px;
+  padding: 6px 12px;
+  margin-bottom: 4px;
+}
+.stage-form-ref-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 0;
+  min-height: 34px;
+}
+.stage-form-ref-row .ant-checkbox-wrapper { flex: 1; min-width: 0; }
+.stage-form-ref-row .ref-row-meta {
+  margin-left: 6px;
+  color: var(--p-soft);
+  font-size: 11px;
+  font-family: 'DM Mono', monospace;
+}
+.stage-form-trigger { margin-bottom: 8px; }
+.stage-form-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid var(--p-line);
+}

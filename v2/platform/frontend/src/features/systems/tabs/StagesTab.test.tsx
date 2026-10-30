@@ -53,15 +53,14 @@ function renderTab() {
 }
 
 describe('StagesTab（阶段编排）', () => {
-  it('列表展示阶段、触发数与操作；删除被引用阶段时级联清理下游', async () => {
+  it('编排板展示阶段与触发线；删除被引用阶段时级联清理下游', async () => {
     const user = userEvent.setup()
     renderTab()
     expect(screen.getByText('扫描')).toBeInTheDocument()
-    expect(screen.getByText('1 条')).toBeInTheDocument()  // SCN 的定时触发
+    expect(screen.getByText(/定时 0 9 \* \* 1-5/)).toBeInTheDocument()  // SCN 的定时触发线
 
     // 删除被 SIG 引用的 SCN → 确认弹窗展示级联清理说明
-    const rows = screen.getAllByRole('row')
-    await user.click(withinRow(rows, '扫描', '删除'))
+    await user.click(withinNode('扫描', '删除'))
     expect(screen.getByText(/从工作草稿中删除「扫描」/)).toBeInTheDocument()
     expect(screen.getByText(/还会级联清理 1 个下游阶段的引用/)).toBeInTheDocument()
     expect(screen.getByText(/会保留——已发布版本中的阶段快照/)).toBeInTheDocument()
@@ -98,8 +97,7 @@ describe('StagesTab（阶段编排）', () => {
   it('编辑阶段：输出短键冻结只读，保存带触发与运行前补充', async () => {
     const user = userEvent.setup()
     renderTab()
-    const rows = screen.getAllByRole('row')
-    await user.click(withinRow(rows, '信号', '编辑'))
+    await user.click(withinNode('信号', '编辑阶段'))
 
     // 输出短键在编辑模式下禁用（身份冻结语义）
     const keyInput = screen.getByDisplayValue('signal') as HTMLInputElement
@@ -121,12 +119,13 @@ describe('StagesTab（阶段编排）', () => {
   })
 })
 
-function withinRow(rows: HTMLElement[], rowText: string, action: string): HTMLElement {
-  const row = rows.find(r => r.textContent?.includes(rowText))
-  if (!row) throw new Error(`找不到包含「${rowText}」的行`)
+function withinNode(nodeText: string, action: string): HTMLElement {
+  const node = [...document.querySelectorAll('.orchestration-node')]
+    .find(n => n.textContent?.includes(nodeText)) as HTMLElement | undefined
+  if (!node) throw new Error(`找不到包含「${nodeText}」的编排节点`)
   // AntD 会在两字中文按钮里自动插空格（"删 除"），比较时去掉空白
-  const btn = [...row.querySelectorAll('button')]
+  const btn = [...node.querySelectorAll('button')]
     .find(b => (b.textContent ?? '').replace(/\s/g, '') === action)
-  if (!btn) throw new Error(`行内找不到「${action}」按钮`)
+  if (!btn) throw new Error(`节点内找不到「${action}」按钮`)
   return btn
 }
