@@ -186,3 +186,24 @@
   background: var(--p-blue-soft, #eaf0ff); color: var(--p-blue, #2457d6);
   font-size: 12px; font-weight: 800;
 }
+
+/* v5：人工节点运行时表单（阻塞整图的待办块） */
+.cv-review {
+  padding: 12px 14px; border-bottom: 1px solid #f0e6d2; background: #fffaf1;
+  display: grid; gap: 8px; font-size: 12px;
+}
+.cv-review > b { color: #8d5d16; font-size: 12.5px; }
+.cv-review-row {
+  display: flex; align-items: center; gap: 8px; padding: 7px 10px;
+  background: #fff; border: 1px solid #ecd7b4; border-radius: 8px; font-size: 11.5px;
+}
+.cv-pick {
+  height: 24px; padding: 0 9px; border: 1px solid #e0e6ef; border-radius: 6px;
+  background: #fff; font-size: 10.5px; font-weight: 700; color: #8293a8; cursor: pointer;
+}
+.cv-pick[data-on='true'] { border-color: #2457d6; color: #2457d6; background: #eaf0ff; }
+.cv-review-reason {
+  height: 30px; padding: 0 10px; border: 1px solid #e0d5bd; border-radius: 8px;
+  font-size: 11.5px; font-family: inherit; outline: none; background: #fff;
+}
+.cv-review-reason:focus { border-color: #c2701d; }

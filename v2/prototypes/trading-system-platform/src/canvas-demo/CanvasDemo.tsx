@@ -49,6 +49,7 @@ type CanvasNodeData = {
   instruction?: string
   runState: RunState
   lastRun?: string
+  lastOutput?: string
   expanded: boolean
   pending?: boolean
   trigger?: string
@@ -59,6 +60,7 @@ type NodeApi = {
   update: (id: string, patch: Partial<CanvasNodeData>) => void
   remove: (id: string) => void
   runOne: (id: string) => void
+  completeReview: (id: string, summary: string) => void
   addNode: (kind: Kind, at?: { x: number; y: number }, seed?: Partial<CanvasNodeData>) => string
   connect: (from: string, to: string) => void
   say: (role: 'ai' | 'sys', text: string) => void
@@ -151,6 +153,11 @@ function StageNode({ id, data, selected }: { id: string; data: CanvasNodeData; s
         </div>
         <div style={{ fontSize: 11, color: '#8293a8', marginTop: 2 }}>{data.subtitle}</div>
         {data.lastRun && <div style={{ fontSize: 10.5, color: '#566374', marginTop: 4 }}>上次：{data.lastRun}</div>}
+        {data.lastOutput && (
+          <div style={{ fontSize: 10.5, color: '#0e8f86', marginTop: 2, background: '#e8f7f5', borderRadius: 6, padding: '3px 7px' }}>
+            📄 {data.lastOutput}
+          </div>
+        )}
 
         <div style={{ fontSize: 10, color: '#b7c2d2', marginTop: 6 }}>单击 → 管理（配置 · 执行记录 · 历史）</div>
       </div>
@@ -184,8 +191,40 @@ function NodeWorkspace({ node, api, onClose }: { node: CanvasNode; api: NodeApi;
   const runs = RUNS_MOCK[node.id] ?? []
   const vers = VERS_MOCK[node.id] ?? [{ rev: 'r1 · 当前草稿', when: '刚刚', note: '初始创建（新节点）', cur: true }]
 
+  const waiting = d.kind === 'human' && d.runState === 'waiting'
+  const [picks, setPicks] = useState<Record<string, 'ok' | 'no'>>({ 'BUY 平安地产 2000股@12.34': 'ok', '观望 万科A（量比不足）': 'ok' })
+  const [reason, setReason] = useState('')
+
   return (
     <div className="cv-workspace">
+      {waiting && (
+        <div className="cv-review">
+          <b>⏸ 等你处理 —— 整图运行已在此暂停</b>
+          {Object.keys(picks).map(s => (
+            <div key={s} className="cv-review-row">
+              <span>{s}</span>
+              <span style={{ flex: 1 }} />
+              <button className="cv-pick" data-on={picks[s] === 'ok'} onClick={() => setPicks(p => ({ ...p, [s]: 'ok' }))}>✅ 确认</button>
+              <button className="cv-pick" data-on={picks[s] === 'no'} onClick={() => setPicks(p => ({ ...p, [s]: 'no' }))}>❌ 否决</button>
+            </div>
+          ))}
+          <input
+            className="cv-review-reason"
+            placeholder="写一句理由（会随复核结论一起封存）"
+            value={reason}
+            onChange={e => setReason(e.target.value)}
+          />
+          <div>
+            <button
+              className="cv-tool cv-run"
+              onClick={() => {
+                const okN = Object.values(picks).filter(v => v === 'ok').length
+                api.completeReview(node.id, `确认 ${okN} / 否决 ${Object.values(picks).length - okN}${reason ? ' · ' + reason : ''}`)
+              }}
+            >提交复核 → 继续整图</button>
+          </div>
+        </div>
+      )}
       <div className="cv-ws-head" style={{ borderTopColor: k.color }}>
         <span style={{ padding: '2px 8px', borderRadius: 5, color: '#fff', background: k.color, fontWeight: 800, fontSize: 11 }}>
           {k.icon} {k.zh}
@@ -328,21 +367,42 @@ function CanvasDemoInner() {
     setEdges(eds => addEdge({ id: `e${idRef.current++}`, source: from, target: to, markerEnd: { type: MarkerType.ArrowClosed } }, eds))
   }, [setEdges])
 
+  /* 各类型专属的演示产出：数据=秒出事实，脚本=计算结果，AI=建议文档 */
+  const outputFor = useCallback((n: CanvasNode): string => {
+    if (n.id === 'scn') return '首板 18 只（平安地产、万科A、保利发展…）'
+    if (n.id === 'lb') return '2板+ 共 5 只；中交地产 3板 封单 2.1亿'
+    if (n.id === 'news') return '方向：地产强（政策持续）· 消费弱'
+    if (n.id === 'strat') return '2 条建议：BUY 平安地产 2000股@12.34 / 观望 万科A（量比不足）'
+    switch (n.data.kind) {
+      case 'data': return '数据集已就绪（as_of=交易日）'
+      case 'script': return '计算完成：强度TOP 中交地产 9.87、天保基建 8.12'
+      case 'ai': return '产出 1 份结论（点击节点查看）'
+      default: return ''
+    }
+  }, [])
+
   const runOne = useCallback((id: string) => {
+    const target = nodes.find(n => n.id === id)
+    const dur = !target ? 700 : { data: 500, script: 800, ai: 1300, human: 400 }[target.data.kind]
     setNodes(nds => nds.map(n => (n.id === id ? { ...n, data: { ...n.data, runState: 'running' } } : n)))
     setTimeout(() => {
       setNodes(nds => nds.map(n => {
         if (n.id !== id) return n
-        const isHuman = n.data.kind === 'human'
-        return { ...n, data: { ...n.data, runState: isHuman ? 'waiting' : 'ok', lastRun: isHuman ? n.data.lastRun : '刚刚 · 完成' } }
+        if (n.data.kind === 'human') {
+          setWsId(id) // 打开管理工作台 = 运行时表单
+          return { ...n, data: { ...n.data, runState: 'waiting', lastRun: '等待你的确认' } }
+        }
+        return { ...n, data: { ...n.data, runState: 'ok', lastRun: '刚刚 · 完成', lastOutput: outputFor(n) } }
       }))
-    }, 700)
-  }, [setNodes])
+    }, dur)
+  }, [nodes, setNodes, outputFor])
 
   const goHome = useCallback(() => {
     window.location.hash = ''
     window.location.reload()
   }, [])
+
+  const reviewWaiterRef = useRef<((s: string) => void) | null>(null)
 
   const runAll = useCallback(async () => {
     if (running) return
@@ -350,18 +410,33 @@ function CanvasDemoInner() {
     const layers = topoLayers(nodes, edges)
     for (const layer of layers) {
       layer.forEach(id => update(id, { runState: 'running' }))
-      await new Promise(r => setTimeout(r, 650))
-      layer.forEach(id => {
+      const humanIds = layer.filter(id => nodes.find(n => n.id === id)?.data.kind === 'human')
+      await new Promise(r => setTimeout(r, humanIds.length ? 400 : 650))
+      for (const id of layer) {
         const n = nodes.find(x => x.id === id)
-        if (!n) return
-        update(id, {
-          runState: n.data.kind === 'human' ? 'waiting' : 'ok',
-          lastRun: n.data.kind === 'human' ? n.data.lastRun : (n.data.name === '首板策略' ? '刚刚 · 2 条建议' : '刚刚 · 完成'),
-        })
-      })
+        if (!n) continue
+        if (n.data.kind === 'human') {
+          update(id, { runState: 'waiting', lastRun: '等待你的确认' })
+          setWsId(id)
+          say('sys', `「${n.data.name}」等你处理：整图已暂停，请在弹出的工作台里确认/否决。`)
+          await new Promise<string>(res => { reviewWaiterRef.current = res })
+        } else {
+          update(id, { runState: 'ok', lastRun: '刚刚 · 完成', lastOutput: outputFor(n) })
+        }
+      }
     }
     setRunning(false)
-  }, [nodes, edges, running, update])
+    say('sys', '整图运行完成：产出已入资产库（🔒 挂在各节点最近运行下）。')
+  }, [nodes, edges, running, update, outputFor, say])
+
+  const completeReview = useCallback((id: string, summary: string) => {
+    update(id, { runState: 'ok', lastRun: '刚刚 · 你已处理', lastOutput: summary })
+    say('sys', `复核完成：${summary}`)
+    if (reviewWaiterRef.current) {
+      reviewWaiterRef.current(summary)
+      reviewWaiterRef.current = null
+    }
+  }, [update, say])
 
   const autoLayout = useCallback(() => {
     const layers = topoLayers(nodes, edges)
@@ -376,6 +451,7 @@ function CanvasDemoInner() {
 
   /* 单击节点 = 打开管理工作台（LIBLIB：默认紧凑，点击后管理） */
   const [wsId, setWsId] = useState<string | null>(null)
+  const [paletteOpen, setPaletteOpen] = useState(false)
   const onNodeClick = useCallback((_: unknown, node: CanvasNode) => {
     setWsId(node.id)
   }, [])
@@ -446,7 +522,7 @@ function CanvasDemoInner() {
   }, [])
 
   const nodeTypes = useMemo<NodeTypes>(() => ({ stage: StageNode as never }), [])
-  const api = useMemo<NodeApi>(() => ({ update, remove, runOne, addNode, connect, say }), [update, remove, runOne, addNode, connect, say])
+  const api = useMemo<NodeApi>(() => ({ update, remove, runOne, completeReview, addNode, connect, say }), [update, remove, runOne, completeReview, addNode, connect, say])
 
   return (
     <NodeApiContext.Provider value={api}>
@@ -471,6 +547,18 @@ function CanvasDemoInner() {
           <span className="cv-chip warm">草稿有修改</span>
           <span className="cv-tabs"><span>概览</span><span>策略</span><span className="on">画布</span><span>运行记录</span><span>发布</span></span>
           <span style={{ flex: 1 }} />
+          <div style={{ position: 'relative' }}>
+            <button className="cv-tool" onClick={() => setPaletteOpen(o => !o)}>＋ 节点 ▾</button>
+            {paletteOpen && (
+              <div className="cv-palette">
+                {(Object.keys(KINDS) as Kind[]).map(kk => (
+                  <button key={kk} onClick={() => { addNode(kk); setPaletteOpen(false) }}>
+                    {KINDS[kk].icon} 新建{KINDS[kk].zh}节点
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
           <button className="cv-tool" onClick={autoLayout}>⟲ 整理</button>
           <button className="cv-tool cv-run" onClick={runAll} disabled={running}>{running ? '⏳ 运行中…' : '▶ 整图运行'}</button>
         </div>
