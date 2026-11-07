@@ -80,6 +80,42 @@ const initialEdges: Edge[] = [
   { id: 'e4', source: 'strat', target: 'rvw', markerEnd: { type: MarkerType.ArrowClosed } },
 ]
 
+/* ───────── 节点管理的演示数据（执行记录 / 版本历史） ───────── */
+type MockRun = { date: string; status: string; dur: string; out: string }
+type MockVer = { rev: string; when: string; note: string; cur?: boolean }
+const RUNS_MOCK: Record<string, MockRun[]> = {
+  scn: [
+    { date: '11-02（周一）08:30', status: '成功', dur: '1.2s', out: '18 只首板' },
+    { date: '11-01（周五）08:30', status: '成功', dur: '1.1s', out: '23 只首板' },
+    { date: '10-31（周四）08:30', status: '成功', dur: '1.2s', out: '15 只首板' },
+  ],
+  lb: [
+    { date: '11-02 08:30', status: '成功', dur: '0.8s', out: '5 只 2 板+' },
+    { date: '11-01 08:30', status: '成功', dur: '0.8s', out: '7 只 2 板+' },
+  ],
+  news: [
+    { date: '11-02 08:35', status: '成功', dur: '38s', out: '地产强 · 消费弱' },
+    { date: '11-01 08:35', status: '成功', dur: '41s', out: '科技分化' },
+  ],
+  strat: [
+    { date: '11-02 09:35', status: '成功', dur: '52s', out: '2 条建议' },
+    { date: '11-02 09:12', status: '成功', dur: '47s', out: '3 条建议（第2次）' },
+    { date: '11-01 09:35', status: '成功', dur: '50s', out: '2 条建议' },
+  ],
+  rvw: [],
+}
+const VERS_MOCK: Record<string, MockVer[]> = {
+  strat: [
+    { rev: 'r8 · 当前草稿', when: '11-01 21:40', note: '量比下限 1.8→2.2；补剔除次新', cur: true },
+    { rev: 'r5', when: '10-28 22:10', note: '指令重写：明确融合三路输入' },
+    { rev: 'r3', when: '10-25 19:05', note: '初始版本' },
+  ],
+  scn: [
+    { rev: 'r7 · 当前草稿', when: '10-30 09:00', note: '数据集改「首板列表 v2」', cur: true },
+    { rev: 'r2', when: '10-25 19:05', note: '初始版本' },
+  ],
+}
+
 /* ───────── 节点卡片 ───────── */
 function StageNode({ id, data, selected }: { id: string; data: CanvasNodeData; selected?: boolean }) {
   const api = useContext(NodeApiContext)
@@ -116,37 +152,7 @@ function StageNode({ id, data, selected }: { id: string; data: CanvasNodeData; s
         <div style={{ fontSize: 11, color: '#8293a8', marginTop: 2 }}>{data.subtitle}</div>
         {data.lastRun && <div style={{ fontSize: 10.5, color: '#566374', marginTop: 4 }}>上次：{data.lastRun}</div>}
 
-        {data.expanded && (
-          <div style={{ marginTop: 8, borderTop: '1px dashed #e5e8ee', paddingTop: 8 }}>
-            {data.kind === 'data' ? (
-              <label style={{ fontSize: 11, color: '#566374' }}>
-                数据集绑定
-                <div style={{ marginTop: 4, padding: '6px 9px', border: '1px solid #cbd3df', borderRadius: 7, fontSize: 11.5 }}>
-                  {data.subtitle.replace('数据集：', '')} · as_of=交易日
-                </div>
-              </label>
-            ) : (
-              <label style={{ fontSize: 11, color: '#566374', display: 'block' }}>
-                指令（改即存修订）
-                <textarea
-                  value={data.instruction ?? ''}
-                  onChange={e => api.update(id, { instruction: e.target.value })}
-                  rows={3}
-                  style={{ width: '100%', marginTop: 4, padding: '6px 9px', border: '1px solid #cbd3df', borderRadius: 7, fontSize: 11.5, lineHeight: 1.5, resize: 'vertical', fontFamily: 'inherit', boxSizing: 'border-box' }}
-                />
-              </label>
-            )}
-            <div style={{ fontSize: 10.5, color: '#8293a8', marginTop: 6 }}>触发：{data.trigger ?? '手动'}</div>
-            <div style={{ display: 'flex', gap: 6, marginTop: 7 }}>
-              <button className="cv-mini-btn" onClick={() => api.runOne(id)}>▶ 运行此节点</button>
-              <button className="cv-mini-btn">运行记录</button>
-              <button className="cv-mini-btn">历史/对比</button>
-              <span style={{ flex: 1 }} />
-              <button className="cv-mini-btn" onClick={() => api.update(id, { expanded: false })}>收起 ✕</button>
-            </div>
-          </div>
-        )}
-        {!data.expanded && <div style={{ fontSize: 10, color: '#b7c2d2', marginTop: 6 }}>单击展开编辑</div>}
+        <div style={{ fontSize: 10, color: '#b7c2d2', marginTop: 6 }}>单击 → 管理（配置 · 执行记录 · 历史）</div>
       </div>
       <Handle type="source" position={Position.Right} style={{ background: k.color }} />
     </div>
@@ -168,6 +174,110 @@ function topoLayers(nodes: CanvasNode[], edges: Edge[]): string[][] {
   }
   nodes.forEach(n => { if (!done.has(n.id)) layers[layers.length - 1]?.push(n.id) })
   return layers
+}
+
+/* ───────── 节点管理工作台（点击节点弹出；新节点=同样的界面，空态） ───────── */
+function NodeWorkspace({ node, api, onClose }: { node: CanvasNode; api: NodeApi; onClose: () => void }) {
+  const [tab, setTab] = useState<'config' | 'runs' | 'history'>('config')
+  const d = node.data
+  const k = KINDS[d.kind]
+  const runs = RUNS_MOCK[node.id] ?? []
+  const vers = VERS_MOCK[node.id] ?? [{ rev: 'r1 · 当前草稿', when: '刚刚', note: '初始创建（新节点）', cur: true }]
+
+  return (
+    <div className="cv-workspace">
+      <div className="cv-ws-head" style={{ borderTopColor: k.color }}>
+        <span style={{ padding: '2px 8px', borderRadius: 5, color: '#fff', background: k.color, fontWeight: 800, fontSize: 11 }}>
+          {k.icon} {k.zh}
+        </span>
+        <b style={{ fontSize: 14 }}>{d.name}</b>
+        <span className="cv-mono" style={{ color: '#8293a8', fontSize: 11 }}>{d.code}</span>
+        <span style={{ flex: 1 }} />
+        <button className="cv-tool" onClick={() => api.runOne(node.id)}>▶ 运行此节点</button>
+        <button className="cv-ws-close" onClick={onClose}>✕</button>
+      </div>
+      <div className="cv-wtabs">
+        {([['config', '⚙ 配置'], ['runs', `📋 执行记录 ${runs.length || ''}`], ['history', '🕘 历史版本']] as const).map(([t, label]) => (
+          <button key={t} data-on={tab === t} onClick={() => setTab(t)}>{label}</button>
+        ))}
+      </div>
+
+      {tab === 'config' && (
+        <div className="cv-ws-body">
+          <label className="cv-field">名称
+            <input value={d.name} onChange={e => api.update(node.id, { name: e.target.value })} />
+          </label>
+          <label className="cv-field">短码
+            <input className="cv-mono" value={d.code} onChange={e => api.update(node.id, { code: e.target.value.toUpperCase() })} />
+          </label>
+          {d.kind === 'data' ? (
+            <label className="cv-field">数据集（as_of=交易日，回测自动锚定）
+              <select defaultValue="首板列表"><option>首板列表</option><option>连板天数</option><option>自定义…</option></select>
+            </label>
+          ) : d.kind === 'script' ? (
+            <label className="cv-field">脚本（确定性 · 禁网 · 代码冻结进修订）
+              <textarea rows={5} className="cv-mono" value={d.instruction ?? ''} onChange={e => api.update(node.id, { instruction: e.target.value })} />
+            </label>
+          ) : (
+            <label className="cv-field">指令（AI 判断逻辑；改即存修订）
+              <textarea rows={4} value={d.instruction ?? ''} onChange={e => api.update(node.id, { instruction: e.target.value })} />
+            </label>
+          )}
+          <label className="cv-field">触发
+            <select value={d.trigger?.startsWith('汇合') ? '汇合' : d.trigger?.startsWith('定时') ? '定时' : '手动'}
+              onChange={e => api.update(node.id, { trigger: e.target.value === '定时' ? '定时 08:30' : e.target.value === '汇合' ? '汇合：全部必需上游完成' : '手动' })}>
+              <option value="手动">手动</option><option value="定时">定时</option><option value="汇合">汇合（全部上游完成）</option>
+            </select>
+          </label>
+          <div style={{ fontSize: 10.5, color: '#9aa7b8' }}>改动即时写入草稿并生成修订；画布节点亮 ✦ 待发布。</div>
+        </div>
+      )}
+
+      {tab === 'runs' && (
+        <div className="cv-ws-body">
+          {runs.length === 0 ? (
+            <div className="cv-empty">从未运行——配置好后点右上「▶ 运行此节点」，或等计划触发。每次运行封存完整档案（输入快照+产物+过程）。</div>
+          ) : (
+            <table className="cv-table">
+              <tr><th>交易日</th><th>状态</th><th>耗时</th><th>输出摘要</th><th></th></tr>
+              {runs.map((r, i) => (
+                <tr key={i}>
+                  <td className="cv-mono">{r.date}</td>
+                  <td style={{ color: r.status === '成功' ? '#12805c' : '#c43d35' }}>{r.status}</td>
+                  <td>{r.dur}</td><td>{r.out}</td>
+                  <td><button className="cv-mini-btn">打开档案</button></td>
+                </tr>
+              ))}
+            </table>
+          )}
+        </div>
+      )}
+
+      {tab === 'history' && (
+        <div className="cv-ws-body">
+          <div className="cv-vers">
+            {vers.map((v, i) => (
+              <div key={i} className="cv-ver" data-cur={v.cur}>
+                <div className="cv-ver-dot" />
+                <div>
+                  <b className="cv-mono">{v.rev}</b>
+                  <span style={{ color: '#8293a8', fontSize: 11, marginLeft: 8 }}>{v.when}</span>
+                  <div style={{ fontSize: 11.5, color: '#566374', marginTop: 2 }}>{v.note}</div>
+                  {i < vers.length - 1 && <div style={{ fontSize: 10.5, marginTop: 4 }}>
+                    <button className="cv-mini-btn">与上一版 diff</button>
+                    <button className="cv-mini-btn" style={{ marginLeft: 6 }}>以此版重跑对比</button>
+                  </div>}
+                </div>
+              </div>
+            ))}
+          </div>
+          <div style={{ fontSize: 10.5, color: '#9aa7b8', marginTop: 8 }}>
+            版本 = 系统修订按本节点 diff（数据层无需节点级版本表）；「以此版重跑对比」= 引用当时的输入快照重跑（同条件对比）。
+          </div>
+        </div>
+      )}
+    </div>
+  )
 }
 
 type Msg = { role: 'user' | 'ai' | 'sys'; text: string; choices?: string[] }
@@ -259,12 +369,11 @@ function CanvasDemoInner() {
     setNodes(Array.from(next.values()))
   }, [nodes, edges, setNodes])
 
-  /* 单击节点 = 选中并展开；点别的节点自动收起（保持画面干净） */
+  /* 单击节点 = 打开管理工作台（LIBLIB：默认紧凑，点击后管理） */
+  const [wsId, setWsId] = useState<string | null>(null)
   const onNodeClick = useCallback((_: unknown, node: CanvasNode) => {
-    setNodes(nds => nds.map(n => (n.id === node.id
-      ? { ...n, data: { ...n.data, expanded: !n.data.expanded } }
-      : (n.data.expanded ? { ...n, data: { ...n.data, expanded: false } } : n))))
-  }, [setNodes])
+    setWsId(node.id)
+  }, [])
 
   /* AI 应用提案：三档权限的差异 */
   const applyThreshold = useCallback((v: string) => {
@@ -375,8 +484,16 @@ function CanvasDemoInner() {
               </div>
             )}
 
+            {wsId && nodes.some(n => n.id === wsId) && (
+              <NodeWorkspace
+                node={nodes.find(n => n.id === wsId)!}
+                api={api}
+                onClose={() => setWsId(null)}
+              />
+            )}
+
             <div className="cv-hint">
-              单击节点展开编辑 · 从●端口拉线 · <b>右键空白新建节点</b> · 🗑 删节点 · 点选连线后 Delete 删线 · 空格拖拽平移
+              <b>单击节点 → 管理（配置/执行记录/历史）</b> · 从●端口拉线 · 右键空白新建 · 🗑 删节点 · Delete 删线 · 空格平移
             </div>
           </div>
 
@@ -385,14 +502,8 @@ function CanvasDemoInner() {
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <b>✦ AI 设计者</b>
               <span style={{ flex: 1 }} />
-              <select className="cv-model" value={model} onChange={e => setModel(e.target.value)}>
-                <option>GLM-4.7</option>
-                <option>GLM-4.7-Air</option>
-                <option>GPT-5.3</option>
-                <option>Claude-Sonnet</option>
-              </select>
+              <span style={{ fontSize: 10.5, color: '#8293a8' }}>常驻 · 看着整张画布</span>
             </div>
-            <div style={{ fontSize: 10.5, color: '#8293a8', marginTop: 2 }}>常驻 · 看着整张画布 · 模型可换</div>
 
             <div style={{ flex: 1, overflowY: 'auto', marginTop: 8 }}>
               {chat.map((m, i) => (
@@ -407,21 +518,34 @@ function CanvasDemoInner() {
               ))}
             </div>
 
-            <div style={{ display: 'flex', gap: 6 }}>
-              <input
-                className="cv-chat-input"
+            <div className="cv-inputbox">
+              <textarea
+                rows={2}
                 value={input}
-                placeholder="说点什么… 回车发送，@节点名 引用"
+                placeholder="输入你的想法…（帮我搭一个尾盘选股系统 / @首板策略 量比改 2.5）"
                 onChange={e => setInput(e.target.value)}
-                onKeyDown={e => { if (e.key === 'Enter') send() }}
+                onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }}
               />
-              <button className="cv-tool" onClick={send}>发送</button>
-            </div>
-
-            <div style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 8 }}>
-              {([['confirm', '🛡 确认'], ['full', '⚡ 完全访问'], ['auto', '🚀 自主']] as [AimMode, string][]).map(([m, label]) => (
-                <button key={m} className="cv-mode" data-on={aimMode === m} onClick={() => setAimMode(m)}>{label}</button>
-              ))}
+              <div className="cv-inputbar">
+                <select
+                  className="cv-inbar-select"
+                  value={aimMode}
+                  onChange={e => setAimMode(e.target.value as AimMode)}
+                  title="权限模式"
+                >
+                  <option value="confirm">🛡 确认模式</option>
+                  <option value="full">⚡ 完全访问</option>
+                  <option value="auto">🚀 自主模式</option>
+                </select>
+                <select className="cv-inbar-select" value={model} onChange={e => setModel(e.target.value)} title="模型">
+                  <option>GLM-4.7</option>
+                  <option>GLM-4.7-Air</option>
+                  <option>GPT-5.3</option>
+                  <option>Claude-Sonnet</option>
+                </select>
+                <span style={{ flex: 1 }} />
+                <button className="cv-send" onClick={send}>➤</button>
+              </div>
             </div>
             <div style={{ fontSize: 10.5, color: '#566374', marginTop: 5 }}>{MODE_DESC[aimMode]}</div>
             <div style={{ fontSize: 9.5, color: '#9aa7b8', marginTop: 3 }}>发布 / 资金操作：任何模式都锁人工确认</div>

@@ -108,3 +108,65 @@
 }
 .cv-chat-input:focus { border-color: var(--p-blue, #2457d6); }
 .cv-chat-input::placeholder { color: var(--p-soft, #8293a8); }
+
+/* v3：节点管理工作台 */
+.cv-workspace {
+  position: absolute; top: 54px; left: 50%; transform: translateX(-50%); z-index: 30;
+  width: min(560px, 92%); max-height: calc(100% - 90px); display: flex; flex-direction: column;
+  background: #fff; border: 1px solid #dce3ee; border-top: 4px solid #2457d6; border-radius: 12px;
+  box-shadow: 0 18px 48px rgba(16,24,40,.18);
+}
+.cv-ws-head { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid #eef1f5; }
+.cv-ws-close {
+  width: 26px; height: 26px; border: 0; border-radius: 7px; background: transparent;
+  color: #8293a8; font-size: 14px; cursor: pointer;
+}
+.cv-ws-close:hover { background: #f0f3f8; color: #172333; }
+.cv-wtabs { display: flex; gap: 2px; padding: 6px 12px 0; border-bottom: 1px solid #e5e8ee; }
+.cv-wtabs button {
+  height: 30px; padding: 0 12px; border: 0; background: transparent; cursor: pointer;
+  font-size: 12px; font-weight: 600; color: #8293a8; border-bottom: 2px solid transparent;
+}
+.cv-wtabs button[data-on='true'] { color: #2457d6; border-bottom-color: #2457d6; }
+.cv-ws-body { padding: 12px 14px; overflow-y: auto; display: grid; gap: 10px; }
+.cv-field { display: grid; gap: 4px; font-size: 11px; font-weight: 700; color: #566374; }
+.cv-field input, .cv-field textarea, .cv-field select {
+  padding: 7px 10px; border: 1px solid #cbd3df; border-radius: 8px; font-size: 12px;
+  font-family: inherit; color: #172333; background: #fff; outline: none; width: 100%; box-sizing: border-box;
+}
+.cv-field textarea { font-size: 11.5px; line-height: 1.55; resize: vertical; }
+.cv-field input:focus, .cv-field textarea:focus, .cv-field select:focus { border-color: #2457d6; }
+.cv-table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
+.cv-table th { text-align: left; font-size: 10.5px; color: #8293a8; padding: 5px 8px; border-bottom: 1px solid #e5e8ee; }
+.cv-table td { padding: 7px 8px; border-bottom: 1px solid #f0f2f5; }
+.cv-empty {
+  padding: 26px 16px; border: 1px dashed #cbd3df; border-radius: 9px; text-align: center;
+  color: #8293a8; font-size: 11.5px; line-height: 1.7; background: #fbfcfe;
+}
+.cv-vers { display: grid; gap: 12px; }
+.cv-ver { position: relative; padding-left: 20px; }
+.cv-ver .cv-ver-dot {
+  position: absolute; left: 2px; top: 4px; width: 10px; height: 10px; border-radius: 50%;
+  background: #fff; border: 2px solid #9db3e8;
+}
+.cv-ver[data-cur='true'] .cv-ver-dot { border-color: #2457d6; background: #2457d6; }
+.cv-ver[data-cur='true'] b { color: #2457d6; }
+
+/* v3：LibTV 式输入框（模型/模式在输入框底栏） */
+.cv-inputbox { border: 1px solid #cbd3df; border-radius: 11px; background: #fff; padding: 4px; }
+.cv-inputbox textarea {
+  width: 100%; border: 0; outline: none; resize: none; padding: 7px 9px 2px;
+  font-size: 11.5px; font-family: inherit; color: #172333; box-sizing: border-box; background: transparent;
+}
+.cv-inputbox textarea::placeholder { color: #9aa7b8; }
+.cv-inputbar { display: flex; align-items: center; gap: 6px; padding: 5px 6px 5px; }
+.cv-inbar-select {
+  height: 26px; padding: 0 6px; border: 1px solid #e0e6ef; border-radius: 7px;
+  background: #f7f9fc; font-size: 10.5px; font-weight: 700; color: #566374; cursor: pointer; outline: none;
+}
+.cv-inbar-select:hover { border-color: #a9bce7; }
+.cv-send {
+  width: 30px; height: 28px; border: 0; border-radius: 8px; background: #2457d6; color: #fff;
+  font-size: 13px; cursor: pointer;
+}
+.cv-send:hover { background: #1d49bc; }
