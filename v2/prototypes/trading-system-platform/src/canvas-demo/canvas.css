@@ -170,3 +170,19 @@
   font-size: 13px; cursor: pointer;
 }
 .cv-send:hover { background: #1d49bc; }
+
+/* v4：产品壳（复用 prototype.css 的 platform-header/main-nav 等），只补上下文条 */
+.cv-subbar {
+  display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 20px;
+  background: #fff; border-bottom: 1px solid var(--p-line, #e5e8ee); font-size: 12.5px;
+}
+.cv-chip {
+  padding: 2px 8px; border-radius: 6px; font-size: 10.5px; font-weight: 700;
+  color: var(--p-muted, #566374); background: #f3f5f8;
+}
+.cv-chip.warm { color: #c2701d; background: #fff4e3; }
+.cv-avatar {
+  display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
+  background: var(--p-blue-soft, #eaf0ff); color: var(--p-blue, #2457d6);
+  font-size: 12px; font-weight: 800;
+}

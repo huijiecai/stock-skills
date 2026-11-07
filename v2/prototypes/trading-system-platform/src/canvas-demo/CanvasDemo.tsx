@@ -339,6 +339,11 @@ function CanvasDemoInner() {
     }, 700)
   }, [setNodes])
 
+  const goHome = useCallback(() => {
+    window.location.hash = ''
+    window.location.reload()
+  }, [])
+
   const runAll = useCallback(async () => {
     if (running) return
     setRunning(true)
@@ -446,12 +451,27 @@ function CanvasDemoInner() {
   return (
     <NodeApiContext.Provider value={api}>
       <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', background: '#f7f9fc' }}>
-        <div className="cv-topbar">
-          <a className="cv-back" href="#">← 原型</a>
-          <b style={{ marginLeft: 10 }}>验法 · 首板接力 <span style={{ color: '#8293a8', fontWeight: 400 }}>v3 · 草稿</span></b>
-          <span className="cv-tabs"><span>概览</span><span className="on">画布</span><span>运行记录</span><span>发布</span></span>
+        {/* 产品壳：与原原型同一套头部/上下文条/工作区标签（复用 prototype.css） */}
+        <header className="platform-header"><div className="header-inner">
+          <button className="brand" onClick={goHome}>
+            <span className="brand-mark">📈</span>
+            <span><strong>验法</strong><small>交易系统经营平台</small></span>
+          </button>
+          <nav className="main-nav">
+            <button className="nav-item" onClick={goHome}>💬 AI 工作台</button>
+            <button className="nav-item active">📁 交易系统</button>
+            <button className="nav-item">👛 账户</button>
+          </nav>
+          <div className="header-actions"><span className="cv-avatar">你</span></div>
+        </div></header>
+        <div className="cv-subbar">
+          <button className="cv-back" onClick={goHome}>← 目录</button>
+          <b style={{ fontSize: 14 }}>首板接力</b>
+          <span className="cv-chip">FBBL · v3</span>
+          <span className="cv-chip warm">草稿有修改</span>
+          <span className="cv-tabs"><span>概览</span><span>策略</span><span className="on">画布</span><span>运行记录</span><span>发布</span></span>
           <span style={{ flex: 1 }} />
-          <button className="cv-tool" onClick={autoLayout}>⟲ 自动整理</button>
+          <button className="cv-tool" onClick={autoLayout}>⟲ 整理</button>
           <button className="cv-tool cv-run" onClick={runAll} disabled={running}>{running ? '⏳ 运行中…' : '▶ 整图运行'}</button>
         </div>
 
