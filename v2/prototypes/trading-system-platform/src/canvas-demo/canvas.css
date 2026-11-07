@@ -1,0 +1,84 @@
+/* 画布 Demo 样式（复用 prototype.css 的设计变量体系） */
+.cv-topbar {
+  display: flex; align-items: center; gap: 10px; height: 52px; padding: 0 16px;
+  background: #fff; border-bottom: 1px solid var(--p-line, #e5e8ee); font-size: 13px;
+}
+.cv-tabs { display: flex; gap: 2px; margin-left: 14px; }
+.cv-tabs span {
+  padding: 6px 12px; border-radius: 8px; font-size: 12px; font-weight: 600;
+  color: var(--p-muted, #566374); cursor: pointer;
+}
+.cv-tabs span.on { color: var(--p-blue, #2457d6); background: var(--p-blue-soft, #eaf0ff); }
+.cv-tool {
+  height: 32px; padding: 0 12px; border: 1px solid var(--p-line-strong, #cbd3df);
+  border-radius: 8px; background: #fff; color: var(--p-muted, #566374);
+  font-size: 12px; font-weight: 600; cursor: pointer;
+}
+.cv-tool:hover { border-color: #a9bce7; color: var(--p-blue, #2457d6); }
+.cv-run {
+  border-color: var(--p-blue, #2457d6); background: var(--p-blue, #2457d6); color: #fff;
+}
+.cv-run:disabled { opacity: .65; cursor: wait; }
+.cv-palette {
+  position: absolute; top: 38px; left: 0; z-index: 20; display: grid; gap: 4px;
+  padding: 6px; border: 1px solid var(--p-line, #e5e8ee); border-radius: 10px;
+  background: #fff; box-shadow: 0 12px 32px rgba(16,24,40,.14); min-width: 130px;
+}
+.cv-palette button {
+  height: 30px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent;
+  font-size: 12px; font-weight: 600; color: var(--p-ink, #172333); cursor: pointer; text-align: left;
+}
+.cv-palette button:hover { background: var(--p-blue-soft, #eaf0ff); color: var(--p-blue, #2457d6); }
+
+.cv-mono { font-family: 'DM Mono', ui-monospace, monospace; }
+
+.cv-mini-btn {
+  height: 24px; padding: 0 8px; border: 1px solid var(--p-line-strong, #cbd3df);
+  border-radius: 6px; background: #fff; color: var(--p-muted, #566374);
+  font-size: 10.5px; font-weight: 600; cursor: pointer;
+}
+.cv-mini-btn:hover { border-color: #a9bce7; color: var(--p-blue, #2457d6); }
+
+.cv-hint {
+  position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 6;
+  padding: 5px 14px; border-radius: 999px; background: rgba(23,35,51,.82); color: #dce5f7;
+  font-size: 11px; pointer-events: none; white-space: nowrap;
+}
+
+/* AI 面板 */
+.cv-ai {
+  width: 288px; flex: 0 0 288px; display: flex; flex-direction: column;
+  padding: 12px 13px; border-left: 1px solid var(--p-line, #e5e8ee);
+  background: #fbfcfe; font-size: 12px;
+}
+.cv-msg {
+  border-radius: 9px; padding: 7px 10px; margin-bottom: 6px; line-height: 1.5;
+  font-size: 11.5px; white-space: pre-wrap;
+}
+.cv-msg-user { background: #fff; color: var(--p-ink, #172333); border: 1px solid var(--p-line, #e5e8ee); }
+.cv-msg-ai { background: var(--p-blue-soft, #eaf0ff); color: var(--p-ink, #172333); }
+.cv-msg-sys { background: #f0f3f8; color: var(--p-muted, #566374); font-size: 11px; }
+.cv-choice {
+  height: 26px; padding: 0 10px; border: 1px solid var(--p-line-strong, #cbd3df);
+  border-radius: 7px; background: #fff; color: var(--p-muted, #566374);
+  font-size: 11px; font-weight: 600; cursor: pointer;
+}
+.cv-choice:hover { border-color: var(--p-blue, #2457d6); color: var(--p-blue, #2457d6); }
+.cv-chat-input {
+  border: 1px dashed var(--p-line-strong, #cbd3df); border-radius: 8px;
+  padding: 8px 10px; color: var(--p-soft, #8293a8); font-size: 11.5px; background: #fff;
+}
+.cv-mode {
+  height: 26px; padding: 0 9px; border: 1px solid var(--p-line-strong, #cbd3df);
+  border-radius: 7px; background: #fff; color: var(--p-muted, #566374);
+  font-size: 10.5px; font-weight: 700; cursor: pointer;
+}
+.cv-mode[data-on='true'] {
+  border-color: var(--p-blue, #2457d6); color: var(--p-blue, #2457d6);
+  background: var(--p-blue-soft, #eaf0ff);
+}
+
+/* reactflow 细节统一 */
+.react-flow__handle { width: 9px; height: 9px; border: 2px solid #fff; }
+.react-flow__edge.selected .react-flow__edge-path { stroke: var(--p-blue, #2457d6); }
+.react-flow__node-stage { cursor: grab; }
