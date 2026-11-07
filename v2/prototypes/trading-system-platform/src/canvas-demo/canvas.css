@@ -82,3 +82,29 @@
 .react-flow__handle { width: 9px; height: 9px; border: 2px solid #fff; }
 .react-flow__edge.selected .react-flow__edge-path { stroke: var(--p-blue, #2457d6); }
 .react-flow__node-stage { cursor: grab; }
+
+/* v2 增补：返回链接 / 图标按钮 / 模型选择 / 右键菜单定位 / 真实输入框 */
+.cv-back {
+  height: 30px; display: inline-flex; align-items: center; padding: 0 10px;
+  border: 1px solid var(--p-line-strong, #cbd3df); border-radius: 8px;
+  background: #fff; color: var(--p-muted, #566374); font-size: 12px; font-weight: 600;
+  text-decoration: none; cursor: pointer;
+}
+.cv-back:hover { color: var(--p-blue, #2457d6); border-color: #a9bce7; }
+.cv-icon-btn {
+  width: 22px; height: 22px; border: 1px solid transparent; border-radius: 6px;
+  background: transparent; font-size: 12px; cursor: pointer; line-height: 1; padding: 0;
+}
+.cv-icon-btn:hover { background: #fdeeed; border-color: #ecc; }
+.cv-model {
+  height: 26px; padding: 0 6px; border: 1px solid var(--p-line-strong, #cbd3df);
+  border-radius: 7px; background: #fff; font-size: 11px; font-weight: 600;
+  color: var(--p-muted, #566374); cursor: pointer;
+}
+.cv-chat-input {
+  flex: 1; height: 34px; padding: 0 10px; border: 1px solid var(--p-line-strong, #cbd3df);
+  border-radius: 8px; background: #fff; font-size: 11.5px; font-family: inherit;
+  color: var(--p-ink, #172333); outline: none;
+}
+.cv-chat-input:focus { border-color: var(--p-blue, #2457d6); }
+.cv-chat-input::placeholder { color: var(--p-soft, #8293a8); }
