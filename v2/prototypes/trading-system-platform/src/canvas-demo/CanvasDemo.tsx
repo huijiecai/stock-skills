@@ -464,6 +464,7 @@ function CanvasDemoInner() {
   const idRef = useRef(1)
   const [wsId, setWsId] = useState<string | null>(null)
   const [paletteOpen, setPaletteOpen] = useState(false)
+  const [palettePos, setPalettePos] = useState<{ x: number; y: number } | null>(null)
   const [tradingDate, setTradingDate] = useState('今天（11-08）')
   const [chat, setChat] = useState<Msg[]>([
     { role: 'sys', text: 'AI 设计者 · 看着整张画布。零代码：说"帮我搭一个尾盘选股系统"我直接生成节点；也能 @节点 改指令、发起回溯。' },
@@ -694,19 +695,14 @@ function CanvasDemoInner() {
           <span className="cv-chip warm">草稿有修改</span>
           <span className="cv-tabs"><span>概览</span><span className="on">画布</span><span>运行记录</span><span>发布</span></span>
           <span style={{ flex: 1 }} />
-          <div style={{ position: 'relative' }}>
-            <button className="cv-tool" onClick={() => setPaletteOpen(o => !o)}>＋ 节点 ▾</button>
-            {paletteOpen && (
-              <div className="cv-palette">
-                {TYPE_ITEMS.map(item => (
-                  <button key={item.kind} onClick={() => { addNode(item.kind, undefined, item.seed); setPaletteOpen(false); setPaneMenu(null) }}>
-                    <b>{item.label}</b>
-                    <small style={{ display: 'block', fontWeight: 400, color: '#8293a8', fontSize: 10.5 }}>{item.desc}</small>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+          <button
+            className="cv-tool"
+            onClick={e => {
+              const r = (e.target as HTMLElement).getBoundingClientRect()
+              setPalettePos({ x: r.left, y: r.bottom + 6 })
+              setPaletteOpen(o => !o)
+            }}
+          >＋ 节点 ▾</button>
           <button className="cv-tool" onClick={autoLayout}>⟲ 整理</button>
           <select className="cv-inbar-select" style={{ height: 30 }} value={tradingDate} onChange={e => setTradingDate(e.target.value)} title="交易日：工具数据与上游引用的锚点">
             <option>今天（11-08）</option><option>11-07</option><option>11-06</option><option>11-05</option>
@@ -723,7 +719,7 @@ function CanvasDemoInner() {
               onNodeClick={onNodeClick}
               onPaneContextMenu={onPaneContextMenu}
               onMoveStart={() => setPaneMenu(null)}
-              onPaneClick={() => setPaneMenu(null)}
+              onPaneClick={() => { setPaneMenu(null); setPaletteOpen(false) }}
               fitView fitViewOptions={{ padding: 0.18 }} minZoom={0.25} maxZoom={1.8}
               proOptions={{ hideAttribution: true }}
               defaultEdgeOptions={{ style: { stroke: '#9db3e8', strokeWidth: 1.6 } }}
@@ -732,6 +728,17 @@ function CanvasDemoInner() {
               <Controls showInteractive={false} />
               <MiniMap pannable zoomable style={{ borderRadius: 8 }} />
             </ReactFlow>
+
+            {(paletteOpen && palettePos) && (
+              <div className="cv-palette" style={{ position: 'fixed', left: palettePos.x, top: palettePos.y, zIndex: 50, minWidth: 220 }}>
+                {TYPE_ITEMS.map(item => (
+                  <button key={item.kind} onClick={() => { addNode(item.kind, undefined, item.seed); setPaletteOpen(false) }}>
+                    <b>{item.label}</b>
+                    <small style={{ display: 'block', fontWeight: 400, color: '#8293a8', fontSize: 10.5, marginTop: 2 }}>{item.desc}</small>
+                  </button>
+                ))}
+              </div>
+            )}
 
             {paneMenu && (
               <div className="cv-palette" style={{ position: 'fixed', left: paneMenu.x, top: paneMenu.y, zIndex: 40 }}>
