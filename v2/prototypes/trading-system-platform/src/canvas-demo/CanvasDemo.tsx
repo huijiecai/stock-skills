@@ -41,6 +41,12 @@ const MODE_DESC: Record<AimMode, string> = {
   auto: '🚀 AI 可自行修改草稿并发起回测，动作序列可审计',
 }
 
+type NodeResult =
+  | { kind: 'table'; title: string; cols: string[]; rows: string[][]; count: number }
+  | { kind: 'console'; code: string; output: string }
+  | { kind: 'doc'; title: string; items: { head: string; body: string }[] }
+  | { kind: 'form'; summary: string }
+
 type CanvasNodeData = {
   kind: Kind
   code: string
@@ -50,6 +56,7 @@ type CanvasNodeData = {
   runState: RunState
   lastRun?: string
   lastOutput?: string
+  result?: NodeResult
   expanded: boolean
   pending?: boolean
   trigger?: string
@@ -183,6 +190,43 @@ function topoLayers(nodes: CanvasNode[], edges: Edge[]): string[][] {
   return layers
 }
 
+/* ───────── 最新产物的富展示（按类型渲染） ───────── */
+function ResultView({ r }: { r: NodeResult }) {
+  if (r.kind === 'table') {
+    return (
+      <div className="cv-result">
+        <b style={{ fontSize: 12 }}>{r.title} <span style={{ color: '#8293a8', fontWeight: 400 }}>共 {r.count} 行</span></b>
+        <table className="cv-table">
+          <tr>{r.cols.map(h => <th key={h}>{h}</th>)}</tr>
+          {r.rows.map((row, i) => <tr key={i}>{row.map((cell, j) => <td key={j} className={j === 0 ? 'cv-mono' : ''}>{cell}</td>)}</tr>)}
+        </table>
+        <div style={{ fontSize: 10.5, color: '#9aa7b8' }}>仅示前 3 行 · 完整数据在运行档案</div>
+      </div>
+    )
+  }
+  if (r.kind === 'console') {
+    return (
+      <div className="cv-result">
+        <b style={{ fontSize: 12 }}>脚本试跑</b>
+        <pre className="cv-console cv-mono">{`> 执行你的代码…\n${r.code}\n──────────\n${r.output}`}</pre>
+      </div>
+    )
+  }
+  if (r.kind === 'doc') {
+    return (
+      <div className="cv-result">
+        <b style={{ fontSize: 12 }}>{r.title}</b>
+        {r.items.map((it, i) => (
+          <div key={i} className="cv-doc-item"><b>{it.head}</b><div>{it.body}</div></div>
+        ))}
+      </div>
+    )
+  }
+  return (
+    <div className="cv-result"><b style={{ fontSize: 12 }}>复核结论（已封存）</b><div className="cv-doc-item"><div>{r.summary}</div></div></div>
+  )
+}
+
 /* ───────── 节点管理工作台（点击节点弹出；新节点=同样的界面，空态） ───────── */
 function NodeWorkspace({ node, api, onClose }: { node: CanvasNode; api: NodeApi; onClose: () => void }) {
   const [tab, setTab] = useState<'config' | 'runs' | 'history'>('config')
@@ -243,25 +287,85 @@ function NodeWorkspace({ node, api, onClose }: { node: CanvasNode; api: NodeApi;
 
       {tab === 'config' && (
         <div className="cv-ws-body">
-          <label className="cv-field">名称
-            <input value={d.name} onChange={e => api.update(node.id, { name: e.target.value })} />
-          </label>
-          <label className="cv-field">短码
-            <input className="cv-mono" value={d.code} onChange={e => api.update(node.id, { code: e.target.value.toUpperCase() })} />
-          </label>
-          {d.kind === 'data' ? (
-            <label className="cv-field">数据集（as_of=交易日，回测自动锚定）
-              <select defaultValue="首板列表"><option>首板列表</option><option>连板天数</option><option>自定义…</option></select>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 120px', gap: 10 }}>
+            <label className="cv-field">名称
+              <input value={d.name} onChange={e => api.update(node.id, { name: e.target.value })} />
             </label>
-          ) : d.kind === 'script' ? (
-            <label className="cv-field">脚本（确定性 · 禁网 · 代码冻结进修订）
-              <textarea rows={5} className="cv-mono" value={d.instruction ?? ''} onChange={e => api.update(node.id, { instruction: e.target.value })} />
+            <label className="cv-field">短码
+              <input className="cv-mono" value={d.code} onChange={e => api.update(node.id, { code: e.target.value.toUpperCase() })} />
             </label>
-          ) : (
-            <label className="cv-field">指令（AI 判断逻辑；改即存修订）
-              <textarea rows={4} value={d.instruction ?? ''} onChange={e => api.update(node.id, { instruction: e.target.value })} />
-            </label>
+          </div>
+
+          {d.kind === 'data' && (
+            <>
+              <label className="cv-field">数据集（as_of=交易日，回测自动锚定）
+                <select value={d.subtitle.replace('数据集：', '')} onChange={e => api.update(node.id, { subtitle: `数据集：${e.target.value}` })}>
+                  <option>首板列表</option><option>连板天数</option><option>量比快照</option><option>自定义…</option>
+                </select>
+              </label>
+              <label className="cv-field">过滤条件（演示：改数字立即影响预览行数）
+                <input value={d.instruction ?? '连板≥2'} onChange={e => api.update(node.id, { instruction: e.target.value })} />
+              </label>
+              <div className="cv-preview">
+                <b style={{ fontSize: 11.5 }}>{d.subtitle.replace('数据集：', '')} · 预览</b>
+                <table className="cv-table">
+                  <tr><th>代码</th><th>名称</th><th>值</th></tr>
+                  <tr><td className="cv-mono">600325</td><td>中交地产</td><td>3.2</td></tr>
+                  <tr><td className="cv-mono">000965</td><td>天保基建</td><td>2.8</td></tr>
+                </table>
+                <div style={{ fontSize: 10.5, color: '#8293a8' }}>
+                  命中 {String((d.instruction ?? '连板≥2').match(/\d+/)?.[0] ?? 2) >= '3' ? 1 : 5} 只（阈值调高→变少）
+                </div>
+              </div>
+            </>
           )}
+
+          {d.kind === 'script' && (
+            <>
+              <label className="cv-field">脚本（确定性 · 禁网 · 代码冻结进修订；inputs=上游输入）
+                <textarea rows={6} className="cv-mono cv-code" value={d.instruction ?? ''} onChange={e => api.update(node.id, { instruction: e.target.value })} />
+              </label>
+              <div>
+                <button className="cv-tool cv-run" onClick={() => { api.runOne(node.id); setTab('runs') }}>▶ 试跑（真实执行）</button>
+              </div>
+            </>
+          )}
+
+          {d.kind === 'ai' && (
+            <>
+              <label className="cv-field">指令（AI 判断逻辑；改即存修订）
+                <textarea rows={4} value={d.instruction ?? ''} onChange={e => api.update(node.id, { instruction: e.target.value })} />
+              </label>
+              <div className="cv-field" style={{ fontWeight: 700, fontSize: 11, color: '#566374' }}>
+                输入引用（=画布连线）
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4, fontWeight: 400 }}>
+                  <span className="cv-ref">📈 昨日首板 ✓</span>
+                  <span className="cv-ref">📈 连板计算 ✓</span>
+                  <span className="cv-ref">✨ 新闻方向 ✓</span>
+                  <span className="cv-ref" style={{ opacity: .55 }}>＋ 引用数据集</span>
+                </div>
+              </div>
+              <div>
+                <button className="cv-tool cv-run" onClick={() => { api.runOne(node.id); setTab('runs') }}>✨ 生成（看结果）</button>
+                <span style={{ fontSize: 10.5, color: '#9aa7b8', marginLeft: 8 }}>结果可「重新生成」</span>
+              </div>
+            </>
+          )}
+
+          {d.kind === 'human' && (
+            <>
+              <div className="cv-field" style={{ fontWeight: 700, fontSize: 11, color: '#566374' }}>
+                运行时表单设计（人工节点不是写指令，是设计“运行时要回答什么"）
+                <div style={{ display: 'grid', gap: 6, marginTop: 4, fontWeight: 400 }}>
+                  <div className="cv-form-row">对每条建议：<span style={{ flex: 1 }} /><span style={{ color: '#8293a8' }}>确认 / 否决</span></div>
+                  <div className="cv-form-row">理由：<span style={{ flex: 1 }} /><span style={{ color: '#8293a8' }}>文本</span></div>
+                  <button className="cv-mini-btn" style={{ justifySelf: 'start' }}>＋ 添加问题</button>
+                </div>
+              </div>
+              <div style={{ fontSize: 10.5, color: '#9aa7b8' }}>整图运行到此节点会暂停，按此表单等你填写后继续。</div>
+            </>
+          )}
+
           <label className="cv-field">触发
             <select value={d.trigger?.startsWith('汇合') ? '汇合' : d.trigger?.startsWith('定时') ? '定时' : '手动'}
               onChange={e => api.update(node.id, { trigger: e.target.value === '定时' ? '定时 08:30' : e.target.value === '汇合' ? '汇合：全部必需上游完成' : '手动' })}>
@@ -274,6 +378,7 @@ function NodeWorkspace({ node, api, onClose }: { node: CanvasNode; api: NodeApi;
 
       {tab === 'runs' && (
         <div className="cv-ws-body">
+          {d.result && <ResultView r={d.result} />}
           {runs.length === 0 ? (
             <div className="cv-empty">从未运行——配置好后点右上「▶ 运行此节点」，或等计划触发。每次运行封存完整档案（输入快照+产物+过程）。</div>
           ) : (
@@ -351,7 +456,7 @@ function CanvasDemoInner() {
     const k = KINDS[kind]
     const defaults: Record<Kind, Partial<CanvasNodeData>> = {
       data: { subtitle: '数据集：选择或新建' },
-      script: { subtitle: '你的代码 · 确定性计算', instruction: '# 输入：上游 outputs\n# 输出：命名产物\n' },
+      script: { subtitle: '你的代码 · 确定性计算', instruction: '// 输入：inputs.首板数 / inputs.连板数\n// 输出：return 一个对象\nreturn { 强度TOP: \'中交地产\', 分值: 9.87 }' },
       ai: { subtitle: '提示词 + 上游输入', instruction: '' },
       human: { subtitle: '运行时你填写', instruction: '' },
     }
@@ -367,17 +472,30 @@ function CanvasDemoInner() {
     setEdges(eds => addEdge({ id: `e${idRef.current++}`, source: from, target: to, markerEnd: { type: MarkerType.ArrowClosed } }, eds))
   }, [setEdges])
 
-  /* 各类型专属的演示产出：数据=秒出事实，脚本=计算结果，AI=建议文档 */
-  const outputFor = useCallback((n: CanvasNode): string => {
-    if (n.id === 'scn') return '首板 18 只（平安地产、万科A、保利发展…）'
-    if (n.id === 'lb') return '2板+ 共 5 只；中交地产 3板 封单 2.1亿'
-    if (n.id === 'news') return '方向：地产强（政策持续）· 消费弱'
-    if (n.id === 'strat') return '2 条建议：BUY 平安地产 2000股@12.34 / 观望 万科A（量比不足）'
+  /* 各类型专属的产物构造：数据=表格，脚本=真执行的控制台输出，AI=结构化文档 */
+  const buildResult = useCallback((n: CanvasNode): { summary: string; result?: NodeResult } => {
+    if (n.id === 'scn') return { summary: '首板 18 只', result: { kind: 'table', title: '昨日首板列表（as_of=交易日）', cols: ['代码', '名称', '首板时间', '封单(亿)'], rows: [['000002', '万科A', '09:45', '0.8'], ['600048', '保利发展', '10:02', '0.6'], ['000926', '福星股份', '13:20', '0.9']], count: 18 } }
+    if (n.id === 'lb') return { summary: '2板+ 共 5 只', result: { kind: 'table', title: '连板统计（连板≥2）', cols: ['代码', '名称', '连板', '封单(亿)'], rows: [['600325', '中交地产', '3板', '2.1'], ['000965', '天保基建', '2板', '1.4'], ['600792', '中国武夷', '2板', '0.7']], count: 5 } }
+    if (n.id === 'news') return { summary: '地产强 · 消费弱', result: { kind: 'doc', title: '板块方向判断', items: [{ head: '地产 ★★★（看多）', body: '政策端持续加码，建材成交回暖，主线延续性强。' }, { head: '消费 ★（回避）', body: '数据不及预期，资金流出，短期无催化。' }] } }
+    if (n.id === 'strat') return { summary: '2 条建议', result: { kind: 'doc', title: '今日候选建议', items: [{ head: 'BUY 平安地产 2000股 @12.34', body: '首板+板块强（新闻★★★）+ 量比 2.8 达标。' }, { head: '观望 万科A', body: '量比 1.9 未达 2.5 阈值，等回踩。' }] } }
     switch (n.data.kind) {
-      case 'data': return '数据集已就绪（as_of=交易日）'
-      case 'script': return '计算完成：强度TOP 中交地产 9.87、天保基建 8.12'
-      case 'ai': return '产出 1 份结论（点击节点查看）'
-      default: return ''
+      case 'data': return { summary: '数据集已就绪', result: { kind: 'table', title: `${n.data.subtitle}（预览）`, cols: ['代码', '名称', '值'], rows: [['000001', '示例A', '—'], ['600000', '示例B', '—']], count: 3 } }
+      case 'script': {
+        const code = (n.data.instruction ?? '').trim() || 'return { 提示: "写点代码并 return 结果" }'
+        let output: string
+        try {
+          const fn = new Function('inputs', code)
+          const out = fn({ 首板数: 18, 连板数: 5 })
+          output = typeof out === 'object' ? JSON.stringify(out, null, 1) : String(out)
+        } catch (e) {
+          output = `⚠ ${e instanceof Error ? e.message : String(e)}`
+        }
+        const firstMeaning = output.split('\n').find(l => l.includes(':')) ?? output
+        const summary = firstMeaning.replace(/["{}\s]/g, '').slice(0, 24)
+        return { summary: summary ? `计算：${summary}` : '计算完成', result: { kind: 'console', code, output } }
+      }
+      case 'ai': return { summary: '1 份结论', result: { kind: 'doc', title: '生成结论（示例）', items: [{ head: '结论', body: n.data.instruction?.slice(0, 40) || '按指令生成的判断……' }] } }
+      default: return { summary: '' }
     }
   }, [])
 
@@ -392,10 +510,11 @@ function CanvasDemoInner() {
           setWsId(id) // 打开管理工作台 = 运行时表单
           return { ...n, data: { ...n.data, runState: 'waiting', lastRun: '等待你的确认' } }
         }
-        return { ...n, data: { ...n.data, runState: 'ok', lastRun: '刚刚 · 完成', lastOutput: outputFor(n) } }
+        const built = buildResult(n)
+        return { ...n, data: { ...n.data, runState: 'ok', lastRun: '刚刚 · 完成', lastOutput: built.summary, result: built.result } }
       }))
     }, dur)
-  }, [nodes, setNodes, outputFor])
+  }, [nodes, setNodes, buildResult])
 
   const goHome = useCallback(() => {
     window.location.hash = ''
@@ -421,16 +540,17 @@ function CanvasDemoInner() {
           say('sys', `「${n.data.name}」等你处理：整图已暂停，请在弹出的工作台里确认/否决。`)
           await new Promise<string>(res => { reviewWaiterRef.current = res })
         } else {
-          update(id, { runState: 'ok', lastRun: '刚刚 · 完成', lastOutput: outputFor(n) })
+          const built = buildResult(n)
+          update(id, { runState: 'ok', lastRun: '刚刚 · 完成', lastOutput: built.summary, result: built.result })
         }
       }
     }
     setRunning(false)
     say('sys', '整图运行完成：产出已入资产库（🔒 挂在各节点最近运行下）。')
-  }, [nodes, edges, running, update, outputFor, say])
+  }, [nodes, edges, running, update, buildResult, say])
 
   const completeReview = useCallback((id: string, summary: string) => {
-    update(id, { runState: 'ok', lastRun: '刚刚 · 你已处理', lastOutput: summary })
+    update(id, { runState: 'ok', lastRun: '刚刚 · 你已处理', lastOutput: summary, result: { kind: 'form', summary } })
     say('sys', `复核完成：${summary}`)
     if (reviewWaiterRef.current) {
       reviewWaiterRef.current(summary)
