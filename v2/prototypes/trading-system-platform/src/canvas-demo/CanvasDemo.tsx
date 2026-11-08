@@ -43,12 +43,12 @@ const MODE_DESC: Record<AimMode, string> = {
 
 /* 平台工具库：AI 指令里 @ 引用；数据自动锚定本运行的交易日 */
 const TOOLS: { name: string; desc: string }[] = [
-  { name: '隔夜新闻', desc: '前一收盘后至今晨的财经新闻（按交易日）' },
-  { name: '上证指数', desc: '指数实时/当日快照' },
-  { name: '板块排名', desc: '当日板块涨幅与资金排名' },
-  { name: '个股行情', desc: '指定标的的行情快照' },
+  { name: '隔夜新闻', desc: '隔夜财经新闻（默认=本运行交易日，可指定某日）' },
+  { name: '上证指数', desc: '指数快照（默认=交易日，可指定日/范围）' },
+  { name: '板块排名', desc: '板块涨幅与资金排名（默认=交易日，可范围如 近5日）' },
+  { name: '个股行情', desc: '行情快照（支持指定某日或近N日——范围相对锚点，不泄漏未来）' },
   { name: '持仓', desc: '当前账户持仓（运行时快照）' },
-  { name: '交易日历', desc: '交易日/节假日判断' },
+  { name: '交易日历', desc: '交易日/节假日/交易时段判断' },
 ]
 
 type NodeResult =
@@ -104,7 +104,7 @@ const initialNodes: CanvasNode[] = [
       schemaDecl: '板块, 涨幅, 主力净流入, 领涨股',
       instruction: '整理 @板块排名 与 @上证指数，按列声明填出当日数据表，按涨幅排序。',
       tools: ['板块排名', '上证指数'],
-      runState: 'ok', lastRun: '11-08 10:01 · 12 行', trigger: '盘中手动（每轮刷新）',
+      runState: 'ok', lastRun: '11-08 10:01 · 12 行（第4轮）', trigger: '盘中连续轮转（跑完即下一轮，交易窗口内）',
     },
   },
   {
@@ -365,9 +365,13 @@ function NodeWorkspace({ node, api, onClose }: { node: CanvasNode; api: NodeApi;
           )}
 
           <label className="cv-field">触发
-            <select value={d.trigger?.startsWith('汇合') ? '汇合' : d.trigger?.startsWith('定时') ? '定时' : '手动'}
-              onChange={e => api.update(node.id, { trigger: e.target.value === '定时' ? '定时 08:35' : e.target.value === '汇合' ? '汇合：全部必需上游完成' : '手动' })}>
-              <option value="手动">手动</option><option value="定时">定时</option><option value="汇合">汇合（全部上游完成）</option>
+            <select value={d.trigger?.startsWith('汇合') ? '汇合' : d.trigger?.startsWith('定时') ? '定时' : d.trigger?.startsWith('盘中连续') ? '轮转' : d.trigger?.startsWith('定时间隔') ? '间隔' : '手动'}
+              onChange={e => api.update(node.id, {
+                trigger: { '定时': '定时 08:35', '汇合': '汇合：全部必需上游完成', '轮转': '盘中连续轮转（跑完即下一轮，交易窗口内）', '间隔': '定时间隔（每 5 分钟，交易窗口内）' }[e.target.value] ?? '手动',
+              })}>
+              <option value="手动">手动</option><option value="定时">定时（盘前等）</option>
+              <option value="轮转">盘中连续轮转</option><option value="间隔">定时间隔（每5分钟）</option>
+              <option value="汇合">汇合（全部必需上游完成）</option>
             </select>
           </label>
           <div style={{ fontSize: 10.5, color: '#9aa7b8' }}>改动即时写入草稿并生成修订；画布节点亮 ✦ 待发布。</div>
