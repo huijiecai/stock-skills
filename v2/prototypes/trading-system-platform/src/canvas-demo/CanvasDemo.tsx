@@ -255,274 +255,175 @@ function ResultView({ r }: { r: NodeResult }) {
 
 /* ───────── 节点管理工作台 ───────── */
 function NodeWorkspace({ node, api, onClose }: { node: CanvasNode; api: NodeApi; onClose: () => void }) {
-  const [tab, setTab] = useState<'config' | 'sched' | 'runs' | 'history'>('config')
   const d = node.data
   const k = KINDS[d.kind]
   const runs = RUNS_MOCK[node.id] ?? []
-  const vers = VERS_MOCK[node.id] ?? [{ rev: 'r1 · 当前草稿', when: '刚刚', note: '初始创建（新节点）', cur: true }]
+  const vers = VERS_MOCK[node.id] ?? [{ rev: 'r1 · 当前草稿', when: '刚刚', note: '初始创建', cur: true }]
   const waiting = d.kind === 'human' && d.runState === 'waiting'
   const upstream = api.upstreamOf(node.id)
-  const [picks, setPicks] = useState<Record<string, 'ok' | 'no'>>({ 'BUY 平安地产 2000股@12.34': 'ok', '观望 万科A（量比不足）': 'ok' })
+  const [picks, setPicks] = useState<Record<string, 'ok' | 'no'>>({ 'BUY 平安地产 2000股@12.34': 'ok', '观望 万科A': 'ok' })
   const [reason, setReason] = useState('')
+  const [section, setSection] = useState<'none' | 'sched' | 'runs' | 'history'>('none')
 
   const mention = (name: string) => api.update(node.id, { instruction: `${(d.instruction ?? '').trimEnd()} @${name}`.trim() })
+  const isAI = d.kind === 'doc' || d.kind === 'table' || d.kind === 'proposal'
 
   return (
     <div className="cv-workspace">
-      {waiting && (
-        <div className="cv-review">
-          <b>⏸ 等你处理 —— 整图运行已在此暂停</b>
-          {Object.keys(picks).map(s => (
-            <div key={s} className="cv-review-row">
-              <span>{s}</span>
-              <span style={{ flex: 1 }} />
-              <button className="cv-pick" data-on={picks[s] === 'ok'} onClick={() => setPicks(p => ({ ...p, [s]: 'ok' }))}>✅ 确认</button>
-              <button className="cv-pick" data-on={picks[s] === 'no'} onClick={() => setPicks(p => ({ ...p, [s]: 'no' }))}>❌ 否决</button>
-            </div>
-          ))}
-          <input className="cv-review-reason" placeholder="写一句理由（会随复核结论一起封存）" value={reason} onChange={e => setReason(e.target.value)} />
-          <div>
-            <button className="cv-tool cv-run" onClick={() => {
-              const okN = Object.values(picks).filter(v => v === 'ok').length
-              api.completeReview(node.id, `确认 ${okN} / 否决 ${Object.values(picks).length - okN}${reason ? ' · ' + reason : ''}`)
-            }}>提交复核 → 继续整图</button>
-          </div>
-        </div>
-      )}
+      {/* 头部：类型+名称+关闭 */}
       <div className="cv-ws-head" style={{ borderTopColor: k.color }}>
-        <span style={{ padding: '3px 10px', borderRadius: 6, color: '#fff', background: k.color, fontWeight: 800, fontSize: 12 }}>
-          {k.icon} {k.zh}
-        </span>
-        <div style={{ lineHeight: 1.2 }}>
-          <b style={{ fontSize: 16 }}>{d.name}</b>
-          <span className="cv-mono" style={{ color: '#8293a8', fontSize: 11, marginLeft: 8 }}>{d.code}</span>
-        </div>
+        <span style={{ padding: '3px 10px', borderRadius: 6, color: '#fff', background: k.color, fontWeight: 800, fontSize: 12 }}>{k.icon} {k.zh}</span>
+        <b style={{ fontSize: 16 }}>{d.name}</b>
+        <span className="cv-mono" style={{ color: '#8293a8', fontSize: 11 }}>{d.code}</span>
         <span style={{ flex: 1 }} />
-        <button className="cv-tool" onClick={() => api.runOne(node.id)}>{d.kind === 'human' ? '▶ 送审' : '✨ 生成'}</button>
+        {isAI && <button className="cv-tool" onClick={() => api.runOne(node.id)}>✨ 生成</button>}
+        {d.kind === 'human' && <button className="cv-tool" onClick={() => api.runOne(node.id)}>▶ 送审</button>}
         <button className="cv-ws-close" onClick={onClose}>✕</button>
       </div>
-      <div className="cv-ws-meta">
-        <span>⏰ {d.trigger ?? '手动'}</span>
-        {d.window && <span>🕐 {d.window}</span>}
-        {d.lastRun && <span>🕘 上次：{d.lastRun}</span>}
-        <span className="cv-ws-meta-light">{k.out}</span>
-      </div>
 
-      {/* 结果优先：最新产物永远第一屏（LIBLIB 的核心体验） */}
-      {d.result && <ResultView r={d.result} />}
-      {!d.result && !waiting && (
-        <div className="cv-empty" style={{ margin: '12px 14px' }}>
-          还没有产物——点右上「{d.kind === 'human' ? '▶ 送审' : '✨ 生成'}」，或等计划触发
+      {/* 等你处理（人工阻塞时） */}
+      {waiting && (
+        <div className="cv-review">
+          <b>⏸ 等你处理</b>
+          {Object.keys(picks).map(s => (
+            <div key={s} className="cv-review-row">
+              <span>{s}</span><span style={{ flex: 1 }} />
+              <button className="cv-pick" data-on={picks[s] === 'ok'} onClick={() => setPicks(p => ({ ...p, [s]: 'ok' }))}>✅</button>
+              <button className="cv-pick" data-on={picks[s] === 'no'} onClick={() => setPicks(p => ({ ...p, [s]: 'no' }))}>❌</button>
+            </div>
+          ))}
+          <input className="cv-review-reason" placeholder="理由…" value={reason} onChange={e => setReason(e.target.value)} />
+          <button className="cv-tool cv-run" onClick={() => {
+            const okN = Object.values(picks).filter(v => v === 'ok').length
+            api.completeReview(node.id, `确认 ${okN} / 否决 ${Object.values(picks).length - okN}${reason ? ' · ' + reason : ''}`)
+          }}>提交 → 继续</button>
         </div>
       )}
 
-      <div className="cv-wtabs">
-        {([['config', d.kind === 'human' ? '📝 表单设计' : '📝 指令'], ['sched', '⏰ 调度'], ['runs', `📋 执行 ${runs.length || ''}`], ['history', `🕘 版本 ${vers.length}`]] as const).map(([t, label]) => (
-          <button key={t} data-on={tab === t} onClick={() => setTab(t)}>{label}</button>
-        ))}
-      </div>
+      {/* 单页流式，无tab，按重要性排列 */}
+      <div className="cv-ws-flow">
 
-      {tab === 'config' && (
-        <div className="cv-ws-body">
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 120px', gap: 10 }}>
-            <label className="cv-field">名称
-              <input value={d.name} onChange={e => api.update(node.id, { name: e.target.value })} />
-            </label>
-            <label className="cv-field">短码
-              <input className="cv-mono" value={d.code} onChange={e => api.update(node.id, { code: e.target.value.toUpperCase() })} />
-            </label>
+        {/* ① 最新产物（Result-first） */}
+        {d.result && <ResultView r={d.result} />}
+        {!d.result && !waiting && <div className="cv-empty" style={{ margin: 0 }}>还没有产物——点右上「生成」或等计划触发</div>}
+
+        {/* ② 指令（主角，最大面积） */}
+        {isAI && (
+          <>
+            <textarea
+              className="cv-instr"
+              rows={4}
+              placeholder={d.kind === 'table' ? '怎么填这张表…（用 @工具 拉数据，@上游 引用产物）' : d.kind === 'proposal' ? '怎么判断…（结合 @上游 产物，用 @工具 查数据）' : '想分析什么…（用 @工具 搜新闻查行情）'}
+              value={d.instruction ?? ''}
+              onChange={e => api.update(node.id, { instruction: e.target.value })}
+            />
+            {d.kind === 'table' && (
+              <input className="cv-schema" placeholder="列声明：板块, 涨幅, 净流入" value={d.schemaDecl ?? ''} onChange={e => api.update(node.id, { schemaDecl: e.target.value })} />
+            )}
+            {d.kind === 'proposal' && (
+              <input className="cv-schema" placeholder="字段声明：标的, 方向, 数量, 价格, 理由" value={d.schemaDecl ?? ''} onChange={e => api.update(node.id, { schemaDecl: e.target.value })} />
+            )}
+
+            {/* ③ 引用与工具（紧凑行式） */}
+            <div className="cv-refs-row">
+              {upstream.map(u => <span key={u.id} className="cv-ref" onClick={() => mention(u.name)}>🔗{u.name}</span>)}
+              {TOOLS.map(t => {
+                const on = (d.tools ?? []).includes(t.name)
+                return (
+                  <span key={t.name} className="cv-ref" data-on={on} title={t.desc}
+                    onClick={() => {
+                      api.update(node.id, { tools: on ? (d.tools ?? []).filter(x => x !== t.name) : [...(d.tools ?? []), t.name] })
+                      if (!on) mention(t.name)
+                    }}>@{t.name}{on ? '✓' : ''}</span>
+                )
+              })}
+              <span className="cv-ref" style={{ opacity: .5 }}>@自定义…</span>
+            </div>
+          </>
+        )}
+
+        {/* 人工节点的表单设计 */}
+        {d.kind === 'human' && (
+          <div className="cv-form-design">
+            <div className="cv-form-row">对每条上游建议：<span style={{ flex: 1 }} /><span style={{ color: '#8293a8' }}>确认 / 否决</span></div>
+            <div className="cv-form-row">理由：<span style={{ flex: 1 }} /><span style={{ color: '#8293a8' }}>文本</span></div>
+            <button className="cv-mini-btn">＋ 添加问题</button>
           </div>
+        )}
 
-          {(d.kind === 'doc' || d.kind === 'table' || d.kind === 'proposal') && (
-            <>
-              {d.kind === 'table' && (
-                <label className="cv-field">列声明（类型保证的一部分：产出必符合这些列）
-                  <input value={d.schemaDecl ?? ''} placeholder="板块, 涨幅, 主力净流入" onChange={e => api.update(node.id, { schemaDecl: e.target.value })} />
-                </label>
-              )}
-              {d.kind === 'proposal' && (
-                <label className="cv-field">条目字段声明（确认/否决与账本按这些字段工作）
-                  <input value={d.schemaDecl ?? ''} placeholder="标的, 方向, 数量, 价格, 理由" onChange={e => api.update(node.id, { schemaDecl: e.target.value })} />
-                </label>
-              )}
-              <label className="cv-field">
-                指令（怎么产出这份{KINDS[d.kind].zh}；改即存修订）
-                <textarea rows={5} value={d.instruction ?? ''} onChange={e => api.update(node.id, { instruction: e.target.value })} />
-              </label>
-              <div className="cv-field" style={{ fontWeight: 700, fontSize: 11, color: '#566374' }}>
-                @上游节点（引用它们产出的资源，点击插入指令）
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4, fontWeight: 400 }}>
-                  {upstream.length === 0 && <span style={{ fontSize: 11, color: '#9aa7b8' }}>无上游——从画布拉一根线进来即可引用</span>}
-                  {upstream.map(u => (
-                    <span key={u.id} className="cv-ref" style={{ cursor: 'pointer' }} onClick={() => mention(u.name)}>🔗 {u.name}</span>
-                  ))}
-                </div>
-              </div>
-              <div className="cv-field" style={{ fontWeight: 700, fontSize: 11, color: '#566374' }}>
-                @平台工具（数据自动锚定交易日：{api.tradingDate}）
-                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 4, fontWeight: 400 }}>
-                  {TOOLS.map(t => {
-                    const on = (d.tools ?? []).includes(t.name)
-                    return (
-                      <span key={t.name} className="cv-ref" data-on={on} title={t.desc} style={{ cursor: 'pointer' }}
-                        onClick={() => {
-                          const next = on ? (d.tools ?? []).filter(x => x !== t.name) : [...(d.tools ?? []), t.name]
-                          api.update(node.id, { tools: next })
-                          if (!on) mention(t.name)
-                        }}>
-                        @{t.name} {on ? '✓' : ''}
-                      </span>
-                    )
-                  })}
-                  <span className="cv-ref" style={{ opacity: .55 }} title="后续开放：用户自定义工具">@自定义…</span>
-                </div>
-              </div>
-            </>
-          )}
-
-          {d.kind === 'human' && (
-            <>
-              <div className="cv-field" style={{ fontWeight: 700, fontSize: 11, color: '#566374' }}>
-                运行时表单设计（人工节点不写指令——设计"运行时要回答什么"）
-                <div style={{ display: 'grid', gap: 6, marginTop: 4, fontWeight: 400 }}>
-                  <div className="cv-form-row">对每条上游建议：<span style={{ flex: 1 }} /><span style={{ color: '#8293a8' }}>确认 / 否决</span></div>
-                  <div className="cv-form-row">理由：<span style={{ flex: 1 }} /><span style={{ color: '#8293a8' }}>文本</span></div>
-                  <button className="cv-mini-btn" style={{ justifySelf: 'start' }}>＋ 添加问题</button>
-                </div>
-              </div>
-              <div style={{ fontSize: 10.5, color: '#9aa7b8' }}>整图运行到此节点会暂停，按此表单等你填写后继续；结论封存为"人的决定"。</div>
-            </>
-          )}
-
-          <label className="cv-field">执行窗口（定时/轮转/间隔只在窗口内触发；叠加交易日历）
-            <select value={d.window ?? '全天 09:15–15:00'} onChange={e => api.update(node.id, { window: e.target.value })}>
-              <option>全天 09:15–15:00</option><option>仅早盘 09:15–11:30</option>
-              <option>仅午盘 13:00–15:00</option><option>任意（定时点生效）</option>
-            </select>
-          </label>
-          <label className="cv-field">触发
-            <select value={d.trigger?.startsWith('汇合') ? '汇合' : d.trigger?.startsWith('定时') ? '定时' : d.trigger?.startsWith('盘中连续') ? '轮转' : d.trigger?.startsWith('定时间隔') ? '间隔' : '手动'}
-              onChange={e => api.update(node.id, {
-                trigger: { '定时': '定时 08:35', '汇合': '汇合：全部必需上游完成', '轮转': '盘中连续轮转（跑完即下一轮，交易窗口内）', '间隔': '定时间隔（每 5 分钟，交易窗口内）' }[e.target.value] ?? '手动',
-              })}>
-              <option value="手动">手动</option><option value="定时">定时（盘前等）</option>
-              <option value="轮转">盘中连续轮转</option><option value="间隔">定时间隔（每5分钟）</option>
-              <option value="汇合">汇合（全部必需上游完成）</option>
-            </select>
-          </label>
-          <div style={{ fontSize: 10.5, color: '#9aa7b8' }}>改动即时写入草稿并生成修订；画布节点亮 ✦ 待发布。</div>
+        {/* ④ 可折叠区：调度 / 执行记录 / 版本 */}
+        <div className="cv-fold-bar" onClick={() => setSection(s => s === 'sched' ? 'none' : 'sched')}>
+          <span>⏰ {d.trigger ?? '手动'}{d.window && d.window !== '任意（定时点生效）' ? ` · ${d.window}` : ''}</span>
+          <span style={{ float: 'right', color: '#b7c2d2' }}>{section === 'sched' ? '▾' : '▸'} 调度</span>
         </div>
-      )}
-
-      {tab === 'sched' && (
-        <div className="cv-ws-body">
-          <div className="cv-field" style={{ fontWeight: 700, fontSize: 11, color: '#566374' }}>
-            触发方式（选一张卡片）
+        {section === 'sched' && (
+          <div className="cv-fold-body">
             <div className="cv-triggers">
               {([
-                ['手动', '🖱️', '点按钮才跑', '调试/临时用'],
-                ['定时', '⏰', '每天固定时间', '盘前分析 08:35'],
-                ['轮转', '🔄', '跑完一轮马上下一轮', '盯实时变化'],
-                ['间隔', '⏱️', '每 N 分钟一轮', '节奏固定'],
-                ['汇合', '📥', '上游有新完成就跑', '等数据到齐再判断'],
-              ] as const).map(([val, icon, title, desc]) => {
-                const active = (d.trigger ?? '手动').startsWith(val === '轮转' ? '盘中连续' : val === '间隔' ? '定时间隔' : val === '汇合' ? '汇合' : val)
+                ['手动', '🖱️', '点按钮'], ['定时', '⏰', '每天固定'],
+                ['轮转', '🔄', '跑完马上下一轮'], ['间隔', '⏱️', '每N分钟'],
+                ['汇合', '📥', '上游有新完成'],
+              ] as const).map(([val, icon, title]) => {
+                const active = (d.trigger ?? '手动').startsWith(val === '轮转' ? '盘中连续' : val === '间隔' ? '定时间隔' : val)
                 return (
                   <button key={val} className="cv-trigger-card" data-on={active}
                     onClick={() => api.update(node.id, {
                       trigger: { '手动': '手动', '定时': '定时 08:35', '轮转': '盘中连续轮转（跑完即下一轮）', '间隔': '定时间隔（每 5 分钟）', '汇合': '汇合：上游有新完成' }[val] ?? '手动',
                     })}>
-                    <span style={{ fontSize: 18 }}>{icon}</span>
-                    <b>{title}</b>
-                    <small>{desc}</small>
+                    <span style={{ fontSize: 16 }}>{icon}</span><b>{title}</b>
                   </button>
                 )
               })}
             </div>
-          </div>
-
-          <label className="cv-field">执行窗口（定时/轮转/间隔只在窗口内触发；叠加交易日历，节假日自动跳过）
-            <select value={d.window ?? '全天 09:15–15:00'} onChange={e => api.update(node.id, { window: e.target.value })}>
+            <select className="cv-schema" style={{ marginTop: 8 }} value={d.window ?? '全天 09:15–15:00'} onChange={e => api.update(node.id, { window: e.target.value })}>
               <option>全天 09:15–15:00</option><option>仅早盘 09:15–11:30</option>
               <option>仅午盘 13:00–15:00</option><option>任意（定时点生效）</option>
             </select>
-          </label>
-
-          {d.trigger?.startsWith('定时') && (
-            <label className="cv-field">定时时间
-              <input type="time" defaultValue="08:35" style={{ width: 120 }} />
-            </label>
-          )}
-          {d.trigger?.startsWith('定时间隔') && (
-            <label className="cv-field">间隔（分钟）
-              <input type="number" defaultValue={5} min={1} max={60} style={{ width: 80 }} />
-            </label>
-          )}
-          {d.trigger?.startsWith('汇合') && (
-            <div className="cv-field" style={{ fontWeight: 700, fontSize: 11, color: '#566374' }}>
-              汇合条件
-              <div style={{ fontWeight: 400, display: 'grid', gap: 6, marginTop: 4 }}>
-                {upstream.length === 0 && <div style={{ fontSize: 11, color: '#9aa7b8' }}>无上游——先从画布拉线</div>}
-                {upstream.map(u => (
-                  <div key={u.id} className="cv-form-row">
-                    <input type="checkbox" defaultChecked style={{ marginRight: 8 }} />
-                    <span>🔗 {u.name}（必需）</span>
-                    <span style={{ flex: 1 }} />
-                    <span style={{ color: '#8293a8', fontSize: 10 }}>有新完成 → 检查全部必需</span>
-                  </div>
-                ))}
-                <div style={{ fontSize: 10.5, color: '#9aa7b8', marginTop: 2 }}>
-                  规则：任一必需上游新完成 → 检查全部必需是否可装配 → 触发本节点（边缘触发，不空跑）
-                </div>
+            {d.trigger?.startsWith('汇合') && upstream.length > 0 && (
+              <div style={{ fontSize: 10.5, color: '#8293a8', marginTop: 6 }}>
+                必需上游：{upstream.map(u => u.name).join('、')}（任一新完成→检查全部→触发）
               </div>
-            </div>
-          )}
-        </div>
-      )}
+            )}
+          </div>
+        )}
 
-      {tab === 'runs' && (
-        <div className="cv-ws-body">
-          {runs.length === 0 ? (
-            <div className="cv-empty">从未运行——点右上「✨ 运行」，或在画布选交易日回溯执行。每次运行封存完整档案（输入快照+产物+过程）。</div>
-          ) : (
-            <table className="cv-table">
-              <tr><th>时间（交易日）</th><th>状态</th><th>耗时</th><th>输出摘要</th><th></th></tr>
-              {runs.map((r, i) => (
-                <tr key={i}>
-                  <td className="cv-mono">{r.date}</td>
-                  <td style={{ color: r.status === '成功' ? '#12805c' : '#c43d35' }}>{r.status}</td>
-                  <td>{r.dur}</td><td>{r.out}</td>
-                  <td><button className="cv-mini-btn">打开档案</button></td>
-                </tr>
-              ))}
-            </table>
-          )}
+        <div className="cv-fold-bar" onClick={() => setSection(s => s === 'runs' ? 'none' : 'runs')}>
+          <span>📋 执行记录 {runs.length}</span>
+          <span style={{ float: 'right', color: '#b7c2d2' }}>{section === 'runs' ? '▾' : '▸'}</span>
         </div>
-      )}
+        {section === 'runs' && (
+          <div className="cv-fold-body">
+            {runs.length === 0 ? <div style={{ fontSize: 11, color: '#9aa7b8', padding: '6px 0' }}>还没有运行</div> : (
+              <table className="cv-table">
+                <tr><th>交易日</th><th>状态</th><th>耗时</th><th>输出</th></tr>
+                {runs.map((r, i) => (
+                  <tr key={i}><td className="cv-mono">{r.date}</td><td style={{ color: '#12805c' }}>{r.status}</td><td>{r.dur}</td><td>{r.out}</td></tr>
+                ))}
+              </table>
+            )}
+          </div>
+        )}
 
-      {tab === 'history' && (
-        <div className="cv-ws-body">
-          <div className="cv-vers">
+        <div className="cv-fold-bar" onClick={() => setSection(s => s === 'history' ? 'none' : 'history')}>
+          <span>🕘 版本 {vers.length}</span>
+          <span style={{ float: 'right', color: '#b7c2d2' }}>{section === 'history' ? '▾' : '▸'}</span>
+        </div>
+        {section === 'history' && (
+          <div className="cv-fold-body">
             {vers.map((v, i) => (
               <div key={i} className="cv-ver" data-cur={v.cur}>
                 <div className="cv-ver-dot" />
                 <div>
-                  <b className="cv-mono">{v.rev}</b>
-                  <span style={{ color: '#8293a8', fontSize: 11, marginLeft: 8 }}>{v.when}</span>
-                  <div style={{ fontSize: 11.5, color: '#566374', marginTop: 2 }}>{v.note}</div>
-                  {i < vers.length - 1 && <div style={{ fontSize: 10.5, marginTop: 4 }}>
-                    <button className="cv-mini-btn">与上一版 diff</button>
-                    <button className="cv-mini-btn" style={{ marginLeft: 6 }}>以此版回溯重跑</button>
-                  </div>}
+                  <b className="cv-mono" style={{ fontSize: 11 }}>{v.rev}</b>
+                  <span style={{ color: '#8293a8', fontSize: 10, marginLeft: 6 }}>{v.when}</span>
+                  <div style={{ fontSize: 11, color: '#566374' }}>{v.note}</div>
                 </div>
               </div>
             ))}
           </div>
-          <div style={{ fontSize: 10.5, color: '#9aa7b8', marginTop: 8 }}>
-            版本 = 系统修订按本节点 diff；「以此版回溯重跑」= 引用当时的输入快照，在选定交易日重跑（同条件对比）。
-          </div>
-        </div>
-      )}
+        )}
+
+      </div>
     </div>
   )
 }
