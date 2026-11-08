@@ -15,14 +15,16 @@ import './canvas.css'
  * 执行：单节点/整图 × 当天/回溯任一交易日。
  */
 
-type Kind = 'ai' | 'human'
+type Kind = 'doc' | 'table' | 'proposal' | 'human'
 type RunState = 'idle' | 'running' | 'ok' | 'failed' | 'waiting'
 type AimMode = 'confirm' | 'full' | 'auto'
-type OutputType = '文档' | '数据表' | '建议单'
 
-const KINDS: Record<Kind, { zh: string; icon: string; color: string }> = {
-  ai: { zh: 'AI', icon: '✨', color: '#2457d6' },
-  human: { zh: '人工', icon: '👤', color: '#c2701d' },
+/* 节点类型 = 产出物类型（LIBLIB 移植：类型即输出保证）。前三种 AI 执行。 */
+const KINDS: Record<Kind, { zh: string; icon: string; color: string; out: string }> = {
+  doc: { zh: '文档', icon: '📄', color: '#2457d6', out: '分析/复盘文档（给脑子看）' },
+  table: { zh: '数据表', icon: '📊', color: '#0e8f86', out: '结构化数据（给程序算）' },
+  proposal: { zh: '建议单', icon: '📋', color: '#6d3fc0', out: '可执行建议（给手执行，唯一能进账本）' },
+  human: { zh: '人工', icon: '👤', color: '#c2701d', out: '人的决定（拍板）' },
 }
 
 const RUN_LIGHT: Record<RunState, { color: string; label: string }> = {
@@ -61,7 +63,7 @@ type CanvasNodeData = {
   subtitle: string
   instruction?: string
   tools?: string[]
-  outputType?: OutputType
+  schemaDecl?: string   // 数据表=列声明；建议单=条目字段声明（类型即保证的一部分）
   runState: RunState
   lastRun?: string
   lastOutput?: string
@@ -84,30 +86,41 @@ type NodeApi = {
 }
 const NodeApiContext = createContext<NodeApi>(null as never)
 
-/* 示例图 = 用户的短线例子：盘前分析 → 短线策略 → 复核 */
+/* 示例图 = 用户的短线例子：盘前文档 + 盘中数据表 → 汇入策略建议单 → 人工复核 */
 const initialNodes: CanvasNode[] = [
   {
-    id: 'pre', type: 'stage', position: { x: 40, y: 140 }, data: {
-      kind: 'ai', code: 'PRE', name: '盘前分析',
+    id: 'pre', type: 'stage', position: { x: 30, y: 60 }, data: {
+      kind: 'doc', code: 'PRE', name: '盘前分析',
       subtitle: '产出：盘前文档（每天一次）',
-      instruction: '搜索 @隔夜新闻，分析今天哪些板块可能有预期、持续性如何，输出一份盘前分析文档（板块+理由+强度）。',
-      tools: ['隔夜新闻'], outputType: '文档',
+      instruction: '搜索 @隔夜新闻，分析今天哪些板块可能有预期、持续性如何，输出盘前分析文档（板块+理由+强度）。',
+      tools: ['隔夜新闻'],
       runState: 'ok', lastRun: '11-08 08:35 · 文档', trigger: '定时 08:35',
     },
   },
   {
-    id: 'strat', type: 'stage', position: { x: 420, y: 140 }, data: {
-      kind: 'ai', code: 'STG', name: '短线策略',
-      subtitle: '产出：建议单（盘中一轮轮）',
-      instruction: '看 @上证指数 和 @板块排名，结合 @盘前分析 的文档，按首板接力策略找今日买点；用 @持仓 检查是否已持有。输出建议单（标的/理由/仓位）。',
-      tools: ['上证指数', '板块排名', '持仓'], outputType: '建议单',
-      runState: 'ok', lastRun: '11-08 10:02 · 2 条建议（第3轮）', trigger: '盘中手动（每轮带盘前文档）',
+    id: 'mkt', type: 'stage', position: { x: 30, y: 300 }, data: {
+      kind: 'table', code: 'MKT', name: '盘中数据',
+      subtitle: '产出：板块/指数数据表',
+      schemaDecl: '板块, 涨幅, 主力净流入, 领涨股',
+      instruction: '整理 @板块排名 与 @上证指数，按列声明填出当日数据表，按涨幅排序。',
+      tools: ['板块排名', '上证指数'],
+      runState: 'ok', lastRun: '11-08 10:01 · 12 行', trigger: '盘中手动（每轮刷新）',
     },
   },
   {
-    id: 'rvw', type: 'stage', position: { x: 800, y: 140 }, data: {
+    id: 'strat', type: 'stage', position: { x: 430, y: 170 }, data: {
+      kind: 'proposal', code: 'STG', name: '短线策略',
+      subtitle: '产出：建议单（盘中一轮轮）',
+      schemaDecl: '标的, 方向, 数量, 价格, 理由',
+      instruction: '结合 @盘前分析 的文档和 @盘中数据 的表，按首板接力策略找今日买点，按字段声明输出建议单；用 @持仓 检查重复。',
+      tools: ['持仓'],
+      runState: 'ok', lastRun: '11-08 10:02 · 2 条建议（第3轮）', trigger: '汇合：全部必需上游完成',
+    },
+  },
+  {
+    id: 'rvw', type: 'stage', position: { x: 830, y: 170 }, data: {
       kind: 'human', code: 'RVW', name: '复核',
-      subtitle: '确认 / 否决建议',
+      subtitle: '产出：人的决定（确认/否决）',
       instruction: '', runState: 'idle', trigger: '上游完成后等你',
     },
   },
@@ -115,7 +128,8 @@ const initialNodes: CanvasNode[] = [
 
 const initialEdges: Edge[] = [
   { id: 'e1', source: 'pre', target: 'strat', markerEnd: { type: MarkerType.ArrowClosed } },
-  { id: 'e2', source: 'strat', target: 'rvw', markerEnd: { type: MarkerType.ArrowClosed } },
+  { id: 'e2', source: 'mkt', target: 'strat', markerEnd: { type: MarkerType.ArrowClosed } },
+  { id: 'e3', source: 'strat', target: 'rvw', markerEnd: { type: MarkerType.ArrowClosed } },
 ]
 
 /* ───────── 演示数据 ───────── */
@@ -125,6 +139,10 @@ const RUNS_MOCK: Record<string, MockRun[]> = {
   pre: [
     { date: '11-08 08:35', status: '成功', dur: '36s', out: '盘前文档：地产★★★' },
     { date: '11-07 08:35', status: '成功', dur: '41s', out: '盘前文档：科技分化' },
+  ],
+  mkt: [
+    { date: '11-08 10:01', status: '成功', dur: '9s', out: '12 行 · 地产#1' },
+    { date: '11-08 09:31', status: '成功', dur: '8s', out: '10 行 · 地产#2' },
   ],
   strat: [
     { date: '11-08 10:02', status: '成功', dur: '48s', out: '2 条建议（第3轮）' },
@@ -179,9 +197,8 @@ function StageNode({ id, data, selected }: { id: string; data: CanvasNodeData; s
           </span>
         </div>
         <div style={{ fontSize: 11, color: '#8293a8', marginTop: 2 }}>{data.subtitle}</div>
-        {data.kind === 'ai' && data.outputType && (
+        {data.kind !== 'human' && (
           <div style={{ marginTop: 4, display: 'flex', gap: 4, flexWrap: 'wrap' }}>
-            <span style={{ fontSize: 10, padding: '1px 7px', borderRadius: 5, background: '#eaf0ff', color: '#2457d6', fontWeight: 700 }}>📦 {data.outputType}</span>
             {(data.tools ?? []).slice(0, 3).map(t => (
               <span key={t} style={{ fontSize: 10, padding: '1px 7px', borderRadius: 5, background: '#eef1f5', color: '#566374' }}>@{t}</span>
             ))}
@@ -266,11 +283,11 @@ function NodeWorkspace({ node, api, onClose }: { node: CanvasNode; api: NodeApi;
         <b style={{ fontSize: 14 }}>{d.name}</b>
         <span className="cv-mono" style={{ color: '#8293a8', fontSize: 11 }}>{d.code}</span>
         <span style={{ flex: 1 }} />
-        <button className="cv-tool" onClick={() => api.runOne(node.id)}>{d.kind === 'human' ? '▶ 送审' : '✨ 运行'}</button>
+        <button className="cv-tool" onClick={() => api.runOne(node.id)}>{d.kind === 'human' ? '▶ 送审' : '✨ 生成'}</button>
         <button className="cv-ws-close" onClick={onClose}>✕</button>
       </div>
       <div className="cv-wtabs">
-        {([['config', d.kind === 'ai' ? '📝 指令与引用' : '📝 表单设计'], ['runs', `📋 执行记录 ${runs.length || ''}`], ['history', '🕘 修改历史']] as const).map(([t, label]) => (
+        {([['config', d.kind === 'human' ? '📝 表单设计' : `📝 产出${KINDS[d.kind].zh}的指令`], ['runs', `📋 执行记录 ${runs.length || ''}`], ['history', '🕘 修改历史']] as const).map(([t, label]) => (
           <button key={t} data-on={tab === t} onClick={() => setTab(t)}>{label}</button>
         ))}
       </div>
@@ -286,9 +303,20 @@ function NodeWorkspace({ node, api, onClose }: { node: CanvasNode; api: NodeApi;
             </label>
           </div>
 
-          {d.kind === 'ai' && (
+          {(d.kind === 'doc' || d.kind === 'table' || d.kind === 'proposal') && (
             <>
-              <label className="cv-field">指令（自然语言，改即存修订）
+              {d.kind === 'table' && (
+                <label className="cv-field">列声明（类型保证的一部分：产出必符合这些列）
+                  <input value={d.schemaDecl ?? ''} placeholder="板块, 涨幅, 主力净流入" onChange={e => api.update(node.id, { schemaDecl: e.target.value })} />
+                </label>
+              )}
+              {d.kind === 'proposal' && (
+                <label className="cv-field">条目字段声明（确认/否决与账本按这些字段工作）
+                  <input value={d.schemaDecl ?? ''} placeholder="标的, 方向, 数量, 价格, 理由" onChange={e => api.update(node.id, { schemaDecl: e.target.value })} />
+                </label>
+              )}
+              <label className="cv-field">
+                指令（怎么产出这份{KINDS[d.kind].zh}；改即存修订）
                 <textarea rows={5} value={d.instruction ?? ''} onChange={e => api.update(node.id, { instruction: e.target.value })} />
               </label>
               <div className="cv-field" style={{ fontWeight: 700, fontSize: 11, color: '#566374' }}>
@@ -319,11 +347,6 @@ function NodeWorkspace({ node, api, onClose }: { node: CanvasNode; api: NodeApi;
                   <span className="cv-ref" style={{ opacity: .55 }} title="后续开放：用户自定义工具">@自定义…</span>
                 </div>
               </div>
-              <label className="cv-field">产出资源类型（下游按此引用）
-                <select value={d.outputType ?? '文档'} onChange={e => api.update(node.id, { outputType: e.target.value as OutputType })}>
-                  <option>文档</option><option>数据表</option><option>建议单</option>
-                </select>
-              </label>
             </>
           )}
 
@@ -419,8 +442,10 @@ function topoLayers(nodes: CanvasNode[], edges: Edge[]): string[][] {
 type Msg = { role: 'user' | 'ai' | 'sys'; text: string; choices?: string[] }
 
 const TYPE_ITEMS: { kind: Kind; label: string; desc: string; seed?: Partial<CanvasNodeData> }[] = [
-  { kind: 'ai', label: '✨ AI 节点', desc: '自然语言指令 + @工具/@上游 → 产出资源', seed: { name: '新节点', subtitle: '指令 + @引用', instruction: '', outputType: '文档' } },
-  { kind: 'human', label: '👤 人工节点', desc: '运行时你拍板 · 阻塞整图等你', seed: { name: '人工把关', subtitle: '运行时你填写' } },
+  { kind: 'doc', label: '📄 文档节点', desc: '产出：分析/复盘文档（给脑子看，下游当上下文引用）', seed: { name: '分析文档', subtitle: '产出：文档', instruction: '', tools: [] } },
+  { kind: 'table', label: '📊 数据表节点', desc: '产出：结构化数据（给程序算，声明列，可按行引用）', seed: { name: '数据表', subtitle: '产出：数据表', schemaDecl: '代码, 名称, 数值', instruction: '' } },
+  { kind: 'proposal', label: '📋 建议单节点', desc: '产出：可执行建议（给手执行——唯一能确认后进账本）', seed: { name: '策略建议', subtitle: '产出：建议单', schemaDecl: '标的, 方向, 数量, 价格, 理由', instruction: '' } },
+  { kind: 'human', label: '👤 人工节点', desc: '产出：人的决定（运行时拍板，阻塞整图等你）', seed: { name: '人工把关', subtitle: '产出：人的决定' } },
 ]
 
 function CanvasDemoInner() {
@@ -468,7 +493,7 @@ function CanvasDemoInner() {
     return ids.map(sid => nodes.find(n => n.id === sid)).filter(Boolean).map(n => ({ id: n!.id, name: n!.data.name }))
   }, [edges, nodes])
 
-  /* 产物构造：AI=资源文档（按节点/资源类型） */
+  /* 产物构造：节点类型即产出保证——doc 出文档、table 出表、proposal 出建议单 */
   const buildResult = useCallback((n: CanvasNode): { summary: string; result?: NodeResult } => {
     const asOf = tradingDate
     if (n.id === 'pre') return {
@@ -479,19 +504,33 @@ function CanvasDemoInner() {
         { head: '今日盯：首板晋级率', body: '若地产首板晋级率 >60%，策略节点可加一档仓位。' },
       ] },
     }
+    if (n.id === 'mkt') return {
+      summary: '12 行 · 地产#1',
+      result: { kind: 'table', title: `板块数据表（as_of=${asOf}）`, cols: ['板块', '涨幅', '主力净流入(亿)', '领涨股'], rows: [
+        ['房地产', '+3.2%', '18.4', '平安地产'], ['建筑材料', '+2.1%', '9.8', '天山股份'], ['银行', '+0.6%', '4.1', '招商银行'],
+      ], count: 12 },
+    }
     if (n.id === 'strat') return {
       summary: '2 条建议（本轮）',
       result: { kind: 'doc', title: `建议单（as_of=${asOf} · 第 N 轮）`, items: [
-        { head: 'BUY 平安地产 2000股 @12.34', body: '地产首板 + 板块排名 #1（@板块排名）+ 盘前 ★★★；@持仓 无重复。' },
-        { head: '观望 万科A', body: '量比 1.9 未达阈值；若 @上证指数 午后翻红可重估。' },
+        { head: 'BUY 平安地产 2000股 @12.34', body: '地产首板 + 板块排名 #1（@盘中数据）+ 盘前 ★★★；@持仓 无重复。' },
+        { head: '观望 万科A', body: '量比 1.9 未达阈值；若午后翻红可重估。' },
       ] },
     }
-    return { summary: `${n.data.outputType ?? '文档'} ×1`, result: { kind: 'doc', title: `${n.data.outputType ?? '文档'}（as_of=${asOf}）`, items: [{ head: '生成内容（示例）', body: n.data.instruction?.slice(0, 60) || '按指令生成……' }] } }
+    if (n.data.kind === 'table') return {
+      summary: '数据表 ×1',
+      result: { kind: 'table', title: `${n.data.name}（as_of=${asOf}）`, cols: (n.data.schemaDecl ?? '列1, 列2, 列3').split(/[,，]/).map(s => s.trim()).slice(0, 5), rows: [['—', '—', '—', '—', '—'].slice(0, Math.min(5, (n.data.schemaDecl ?? ',').split(/[,，]/).length))], count: 3 },
+    }
+    if (n.data.kind === 'proposal') return {
+      summary: '建议 ×1（示例）',
+      result: { kind: 'doc', title: `建议单（as_of=${asOf}）`, items: [{ head: '（按字段声明生成）', body: n.data.schemaDecl ?? '标的/方向/数量/价格/理由' }] },
+    }
+    return { summary: '文档 ×1', result: { kind: 'doc', title: `${n.data.name}（as_of=${asOf}）`, items: [{ head: '生成内容（示例）', body: n.data.instruction?.slice(0, 60) || '按指令生成……' }] } }
   }, [tradingDate])
 
   const runOne = useCallback((id: string) => {
     const target = nodes.find(n => n.id === id)
-    const dur = !target ? 700 : target.data.kind === 'human' ? 400 : 1300
+    const dur = !target ? 700 : { human: 400, table: 700, doc: 1200, proposal: 1300 }[target.data.kind]
     setNodes(nds => nds.map(n => (n.id === id ? { ...n, data: { ...n.data, runState: 'running' } } : n)))
     setTimeout(() => {
       setNodes(nds => nds.map(n => {
@@ -585,11 +624,11 @@ function CanvasDemoInner() {
     if (/搭|建|生成|设计/.test(text)) {
       const theme = /尾盘/.test(text) ? '尾盘' : /复盘/.test(text) ? '复盘' : '短线'
       const base = { x: 1140, y: 60 }
-      const a = addNode('ai', { x: base.x, y: base.y }, { code: 'PRE2', name: `${theme}盘前分析`, subtitle: '产出：盘前文档', instruction: '搜索 @隔夜新闻，分析今天哪些方向有预期，输出盘前文档。', tools: ['隔夜新闻'], outputType: '文档', trigger: '定时 08:35' })
-      const b = addNode('ai', { x: base.x + 380, y: base.y }, { code: 'STG2', name: `${theme}策略`, subtitle: '产出：建议单', instruction: `结合 @${theme}盘前分析 的文档，看 @板块排名，按${theme}策略找机会。`, tools: ['板块排名', '上证指数'], outputType: '建议单' })
-      const c = addNode('human', { x: base.x + 760, y: base.y }, { code: 'CHK2', name: '人工复核', subtitle: '确认/否决' })
-      connect(a, b); connect(b, c)
-      say('ai', `已生成 3 个节点（✨${theme}盘前分析 → ✨${theme}策略 → 👤人工复核），工具已按描述勾好。单击节点调整指令。`)
+      const a = addNode('doc', { x: base.x, y: base.y }, { code: 'PRE2', name: `${theme}盘前分析`, subtitle: '产出：文档', instruction: '搜索 @隔夜新闻，分析今天哪些方向有预期，输出盘前文档。', tools: ['隔夜新闻'], trigger: '定时 08:35' })
+      const b = addNode('proposal', { x: base.x + 380, y: base.y }, { code: 'STG2', name: `${theme}策略`, subtitle: '产出：建议单', schemaDecl: '标的, 方向, 数量, 价格, 理由', instruction: `结合 @${theme}盘前分析 的文档，看 @板块排名，按${theme}策略找机会。`, tools: ['板块排名', '上证指数'] })
+      const cc = addNode('human', { x: base.x + 760, y: base.y }, { code: 'CHK2', name: '人工复核', subtitle: '产出：人的决定' })
+      connect(a, b); connect(b, cc)
+      say('ai', `已生成 3 个节点（📄${theme}盘前分析 → 📋${theme}策略 → 👤人工复核），工具已按描述勾好。单击节点调整指令。`)
       return
     }
     if (/量比|阈值/.test(text)) {
@@ -704,7 +743,7 @@ function CanvasDemoInner() {
             )}
 
             <div className="cv-hint">
-              零代码：<b>✨AI 节点</b>（自然语言 + @工具/@上游 → 资源）· <b>👤人工</b>（拍板）｜选交易日可回溯执行｜单击节点管理 · 右键新建 · Delete 删线
+              节点类型=产出保证：<b>📄文档 · 📊数据表 · 📋建议单（AI执行）· 👤人工（拍板）</b>｜@工具/@上游 引用｜选交易日可回溯｜单击管理 · 右键新建
             </div>
           </div>
 
