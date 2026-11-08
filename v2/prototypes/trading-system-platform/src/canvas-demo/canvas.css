@@ -226,3 +226,31 @@
   display: flex; align-items: center; padding: 7px 10px; border: 1px solid #e5e8ee;
   border-radius: 8px; background: #fff; font-size: 11.5px; color: #172333;
 }
+
+/* v8：两层新建（3 类型 → 计算的模板库） */
+.cv-palette button { display: block; width: 100%; }
+.cv-tplpicker {
+  position: absolute; top: 54px; left: 50%; transform: translateX(-50%); z-index: 32;
+  width: min(520px, 92%); background: #fff; border: 1px solid #dce3ee;
+  border-top: 4px solid #0e8f86; border-radius: 12px;
+  box-shadow: 0 18px 48px rgba(16,24,40,.18); overflow: hidden;
+}
+.cv-tpl-search {
+  height: 34px; padding: 0 12px; border: 1px solid #cbd3df; border-radius: 8px;
+  font-size: 12px; font-family: inherit; outline: none; background: #fbfcfe;
+}
+.cv-tpl-search:focus { border-color: #0e8f86; }
+.cv-tpl-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.cv-tpl-card {
+  display: grid; gap: 4px; text-align: left; padding: 10px 12px; cursor: pointer;
+  border: 1px solid #dce3ee; border-radius: 9px; background: #fff;
+}
+.cv-tpl-card:hover { border-color: #0e8f86; background: #f4fbfa; }
+.cv-tpl-card b { font-size: 12.5px; color: #172333; }
+.cv-tpl-card small { font-size: 10.5px; color: #8293a8; line-height: 1.5; }
+.cv-tpl-blank {
+  width: 100%; display: grid; gap: 4px; text-align: left; padding: 11px 13px; cursor: pointer;
+  border: 1px dashed #0e8f86; border-radius: 9px; background: #f4fbfa;
+}
+.cv-tpl-blank b { font-size: 12.5px; color: #0e8f86; }
+.cv-tpl-blank small { font-size: 10.5px; color: #566374; }

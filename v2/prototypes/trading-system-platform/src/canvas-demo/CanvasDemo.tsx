@@ -455,15 +455,23 @@ function topoLayers(nodes: CanvasNode[], edges: Edge[]): string[][] {
 
 type Msg = { role: 'user' | 'ai' | 'sys'; text: string; choices?: string[] }
 
-/* 新建面板：计算=模板库优先（含空白写代码），AI/人工并列 */
-const PALETTE: { label: string; kind: Kind; seed?: Partial<CanvasNodeData> }[] = [
-  { label: '⚙️ 计算 · 首板列表（模板）', kind: 'calc', seed: { template: '首板列表', subtitle: TEMPLATES['首板列表'].subtitle, name: '昨日首板', code: 'SCN2', trigger: '定时 08:30' } },
-  { label: '⚙️ 计算 · 连板天数（模板）', kind: 'calc', seed: { template: '连板天数', subtitle: TEMPLATES['连板天数'].subtitle, name: '连板统计', code: 'LB2', trigger: '定时 08:30' } },
-  { label: '⚙️ 计算 · 量比快照（模板）', kind: 'calc', seed: { template: '量比快照', subtitle: TEMPLATES['量比快照'].subtitle, name: '量比快照', code: 'VOL2' } },
-  { label: '⚙️ 计算 · 空白（写我的代码）', kind: 'calc', seed: { name: '我的计算', subtitle: '自定义口径 · 确定性', instruction: '// inputs.首板数 / inputs.连板数\nreturn { 强度TOP: "中交地产", 分值: 9.87 }' } },
-  { label: '✨ AI 节点', kind: 'ai', seed: { name: '新AI节点', subtitle: '提示词 + 上游输入', instruction: '' } },
-  { label: '👤 人工节点', kind: 'human', seed: { name: '人工把关', subtitle: '运行时你填写' } },
+/* 新建第一层：3 个类型（边界）；计算类型的第二层=模板库 */
+const TYPE_ITEMS: { kind: Kind; label: string; desc: string; seed?: Partial<CanvasNodeData> }[] = [
+  { kind: 'calc', label: '⚙️ 计算', desc: '确定性：免费秒出 · 可精确重放（下一步选模板或写代码）' },
+  { kind: 'ai', label: '✨ AI', desc: '判断性：按指令推理 · 可带工具', seed: { name: '新AI节点', subtitle: '提示词 + 上游输入', instruction: '' } },
+  { kind: 'human', label: '👤 人工', desc: '责任性：运行时你拍板 · 阻塞整图等你', seed: { name: '人工把关', subtitle: '运行时你填写' } },
 ]
+const TEMPLATE_SEEDS: Record<string, Partial<CanvasNodeData>> = {
+  '首板列表': { template: '首板列表', subtitle: TEMPLATES['首板列表'].subtitle, name: '昨日首板', code: 'SCN2', trigger: '定时 08:30' },
+  '连板天数': { template: '连板天数', subtitle: TEMPLATES['连板天数'].subtitle, name: '连板统计', code: 'LB2', trigger: '定时 08:30' },
+  '量比快照': { template: '量比快照', subtitle: TEMPLATES['量比快照'].subtitle, name: '量比快照', code: 'VOL2' },
+}
+const TEMPLATE_CARDS: { name: string; desc: string }[] = [
+  { name: '首板列表', desc: '昨日首次涨停 · 剔除一字/ST · 含首板时间与封单' },
+  { name: '连板天数', desc: '连续涨停 ≥2 天 · 含连板数与封单额' },
+  { name: '量比快照', desc: '当日量比 = 现量 / 5 日同时段均量' },
+]
+const BLANK_CALC_SEED: Partial<CanvasNodeData> = { name: '我的计算', subtitle: '自定义口径 · 确定性', instruction: '// inputs.首板数 / inputs.连板数\nreturn { 强度TOP: "中交地产", 分值: 9.87 }' }
 
 function CanvasDemoInner() {
   const [nodes, setNodes, onNodesChange] = useNodesState<CanvasNode>(initialNodes)
@@ -475,6 +483,7 @@ function CanvasDemoInner() {
   const idRef = useRef(1)
   const [wsId, setWsId] = useState<string | null>(null)
   const [paletteOpen, setPaletteOpen] = useState(false)
+  const [tplPicker, setTplPicker] = useState(false)
   const [chat, setChat] = useState<Msg[]>([
     { role: 'sys', text: 'AI 设计者 · 看着整张画布。我能：帮你搭图（"帮我搭一个尾盘选股系统"）、@节点 修改、调参数、发起回测。' },
   ])
@@ -669,10 +678,18 @@ function CanvasDemoInner() {
   const nodeTypes = useMemo<NodeTypes>(() => ({ stage: StageNode as never }), [])
   const api = useMemo<NodeApi>(() => ({ update, remove, runOne, completeReview, addNode, connect, say }), [update, remove, runOne, completeReview, addNode, connect, say])
 
-  const addFromPalette = (item: typeof PALETTE[number]) => {
-    addNode(item.kind, undefined, item.seed)
+  const pickType = (item: typeof TYPE_ITEMS[number]) => {
+    if (item.kind === 'calc') {
+      setTplPicker(true) // 计算类型 → 第二层：模板库
+    } else {
+      addNode(item.kind, undefined, item.seed)
+    }
     setPaletteOpen(false)
     setPaneMenu(null)
+  }
+  const pickTemplate = (seed: Partial<CanvasNodeData>) => {
+    addNode('calc', undefined, seed)
+    setTplPicker(false)
   }
 
   return (
@@ -701,8 +718,10 @@ function CanvasDemoInner() {
             <button className="cv-tool" onClick={() => setPaletteOpen(o => !o)}>＋ 节点 ▾</button>
             {paletteOpen && (
               <div className="cv-palette">
-                {PALETTE.map(item => (
-                  <button key={item.label} onClick={() => addFromPalette(item)}>{item.label}</button>
+                {TYPE_ITEMS.map(item => (
+                  <button key={item.kind} onClick={() => pickType(item)}>
+                    <b>{item.label}</b><small style={{ display: 'block', fontWeight: 400, color: '#8293a8', fontSize: 10.5 }}>{item.desc}</small>
+                  </button>
                 ))}
               </div>
             )}
@@ -732,9 +751,38 @@ function CanvasDemoInner() {
 
             {paneMenu && (
               <div className="cv-palette" style={{ position: 'fixed', left: paneMenu.x, top: paneMenu.y, zIndex: 40 }}>
-                {PALETTE.map(item => (
-                  <button key={item.label} onClick={() => addFromPalette(item)}>{item.label}</button>
+                {TYPE_ITEMS.map(item => (
+                  <button key={item.kind} onClick={() => pickType(item)}>
+                    <b>{item.label}</b><small style={{ display: 'block', fontWeight: 400, color: '#8293a8', fontSize: 10.5 }}>{item.desc}</small>
+                  </button>
                 ))}
+              </div>
+            )}
+
+            {tplPicker && (
+              <div className="cv-tplpicker">
+                <div className="cv-ws-head" style={{ borderTopColor: KINDS.calc.color }}>
+                  <span style={{ padding: '2px 8px', borderRadius: 5, color: '#fff', background: KINDS.calc.color, fontWeight: 800, fontSize: 11 }}>⚙️ 计算</span>
+                  <b style={{ fontSize: 13 }}>新建计算节点 —— 从哪开始？</b>
+                  <span style={{ flex: 1 }} />
+                  <button className="cv-ws-close" onClick={() => setTplPicker(false)}>✕</button>
+                </div>
+                <div className="cv-ws-body">
+                  <input className="cv-tpl-search" placeholder="🔍 搜索模板…（首板 / 连板 / 量比 / 龙虎榜 / 北向…）" />
+                  <div className="cv-tpl-grid">
+                    {TEMPLATE_CARDS.map(t => (
+                      <button key={t.name} className="cv-tpl-card" onClick={() => pickTemplate(TEMPLATE_SEEDS[t.name])}>
+                        <b>{t.name}</b>
+                        <small>{t.desc}</small>
+                        <small style={{ color: KINDS.calc.color }}>官方口径 · 源码可看</small>
+                      </button>
+                    ))}
+                  </div>
+                  <button className="cv-tpl-blank" onClick={() => pickTemplate(BLANK_CALC_SEED)}>
+                    <b>空白 —— 写我的代码</b>
+                    <small>inputs = 上游输入 · 确定性 · 禁网 · 免费秒出</small>
+                  </button>
+                </div>
               </div>
             )}
 
