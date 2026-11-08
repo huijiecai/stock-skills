@@ -254,3 +254,15 @@
 }
 .cv-tpl-blank b { font-size: 12.5px; color: #0e8f86; }
 .cv-tpl-blank small { font-size: 10.5px; color: #566374; }
+
+/* v11：Result-first 工作台 */
+.cv-workspace { width: min(680px, 95%); }
+.cv-ws-head { padding: 12px 16px 10px; }
+.cv-ws-meta {
+  display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
+  padding: 7px 16px; background: #fbfcfe; border-bottom: 1px solid #eef1f5;
+  font-size: 10.5px; color: #566374;
+}
+.cv-ws-meta-light { margin-left: auto; color: #9aa7b8; }
+.cv-workspace > .cv-result { margin: 12px 14px 0; }
+.cv-wtabs { padding-top: 4px; }

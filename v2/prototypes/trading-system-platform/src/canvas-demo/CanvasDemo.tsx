@@ -95,6 +95,10 @@ const initialNodes: CanvasNode[] = [
       subtitle: '产出：盘前文档（每天一次）',
       instruction: '搜索 @隔夜新闻，分析今天哪些板块可能有预期、持续性如何，输出盘前分析文档（板块+理由+强度）。',
       tools: ['隔夜新闻'],
+      result: { kind: 'doc', title: '盘前分析文档（as_of=11-08）', items: [
+          { head: '地产链 ★★★（看多）', body: '隔夜政策加码保障房；建材成交连续 3 日回暖，主线延续性强。' },
+          { head: '消费 ★（回避）', body: '隔夜数据不及预期，北向流出，短期无催化。' },
+        ] },
       runState: 'ok', lastRun: '11-08 08:35 · 文档', trigger: '定时 08:35', window: '任意（定时点生效）',
     },
   },
@@ -105,6 +109,9 @@ const initialNodes: CanvasNode[] = [
       schemaDecl: '板块, 涨幅, 主力净流入, 领涨股',
       instruction: '整理 @板块排名 与 @上证指数，按列声明填出当日数据表，按涨幅排序。',
       tools: ['板块排名', '上证指数'],
+      result: { kind: 'table', title: '板块数据表（as_of=11-08 第4轮）', cols: ['板块', '涨幅', '主力净流入(亿)', '领涨股'], rows: [
+          ['房地产', '+3.2%', '18.4', '平安地产'], ['建筑材料', '+2.1%', '9.8', '天山股份'], ['银行', '+0.6%', '4.1', '招商银行'],
+        ], count: 12 },
       runState: 'ok', lastRun: '11-08 10:01 · 12 行（第4轮）', trigger: '盘中连续轮转（跑完即下一轮）', window: '全天 09:15–15:00',
     },
   },
@@ -115,6 +122,10 @@ const initialNodes: CanvasNode[] = [
       schemaDecl: '标的, 方向, 数量, 价格, 理由',
       instruction: '结合 @盘前分析 的文档和 @盘中数据 的表，按首板接力策略找今日买点，按字段声明输出建议单；用 @持仓 检查重复。',
       tools: ['持仓'],
+      result: { kind: 'doc', title: '建议单（as_of=11-08 第3轮）', items: [
+          { head: 'BUY 平安地产 2000股 @12.34', body: '地产首板 + 板块排名 #1 + 盘前 ★★★；@持仓 无重复。' },
+          { head: '观望 万科A', body: '量比 1.9 未达阈值；若午后翻红可重估。' },
+        ] },
       runState: 'ok', lastRun: '11-08 10:02 · 2 条建议（第3轮）', trigger: '汇合：上游有新完成', window: '仅早盘 09:15–11:30',
     },
   },
@@ -279,17 +290,34 @@ function NodeWorkspace({ node, api, onClose }: { node: CanvasNode; api: NodeApi;
         </div>
       )}
       <div className="cv-ws-head" style={{ borderTopColor: k.color }}>
-        <span style={{ padding: '2px 8px', borderRadius: 5, color: '#fff', background: k.color, fontWeight: 800, fontSize: 11 }}>
+        <span style={{ padding: '3px 10px', borderRadius: 6, color: '#fff', background: k.color, fontWeight: 800, fontSize: 12 }}>
           {k.icon} {k.zh}
         </span>
-        <b style={{ fontSize: 14 }}>{d.name}</b>
-        <span className="cv-mono" style={{ color: '#8293a8', fontSize: 11 }}>{d.code}</span>
+        <div style={{ lineHeight: 1.2 }}>
+          <b style={{ fontSize: 16 }}>{d.name}</b>
+          <span className="cv-mono" style={{ color: '#8293a8', fontSize: 11, marginLeft: 8 }}>{d.code}</span>
+        </div>
         <span style={{ flex: 1 }} />
         <button className="cv-tool" onClick={() => api.runOne(node.id)}>{d.kind === 'human' ? '▶ 送审' : '✨ 生成'}</button>
         <button className="cv-ws-close" onClick={onClose}>✕</button>
       </div>
+      <div className="cv-ws-meta">
+        <span>⏰ {d.trigger ?? '手动'}</span>
+        {d.window && <span>🕐 {d.window}</span>}
+        {d.lastRun && <span>🕘 上次：{d.lastRun}</span>}
+        <span className="cv-ws-meta-light">{k.out}</span>
+      </div>
+
+      {/* 结果优先：最新产物永远第一屏（LIBLIB 的核心体验） */}
+      {d.result && <ResultView r={d.result} />}
+      {!d.result && !waiting && (
+        <div className="cv-empty" style={{ margin: '12px 14px' }}>
+          还没有产物——点右上「{d.kind === 'human' ? '▶ 送审' : '✨ 生成'}」，或等计划触发
+        </div>
+      )}
+
       <div className="cv-wtabs">
-        {([['config', d.kind === 'human' ? '📝 表单设计' : `📝 产出${KINDS[d.kind].zh}的指令`], ['runs', `📋 执行记录 ${runs.length || ''}`], ['history', '🕘 修改历史']] as const).map(([t, label]) => (
+        {([['config', d.kind === 'human' ? '📝 配置' : '📝 指令与引用'], ['runs', `📋 全部执行 ${runs.length || ''}`], ['history', `🕘 版本 ${vers.length}`]] as const).map(([t, label]) => (
           <button key={t} data-on={tab === t} onClick={() => setTab(t)}>{label}</button>
         ))}
       </div>
@@ -388,7 +416,6 @@ function NodeWorkspace({ node, api, onClose }: { node: CanvasNode; api: NodeApi;
 
       {tab === 'runs' && (
         <div className="cv-ws-body">
-          {d.result && <ResultView r={d.result} />}
           {runs.length === 0 ? (
             <div className="cv-empty">从未运行——点右上「✨ 运行」，或在画布选交易日回溯执行。每次运行封存完整档案（输入快照+产物+过程）。</div>
           ) : (
