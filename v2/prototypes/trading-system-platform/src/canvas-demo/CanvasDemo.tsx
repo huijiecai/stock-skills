@@ -133,7 +133,7 @@ const initialNodes: CanvasNode[] = [
     id: 'rvw', type: 'stage', position: { x: 830, y: 170 }, data: {
       kind: 'human', code: 'RVW', name: '复核',
       subtitle: '产出：人的决定（确认/否决）',
-      instruction: '', runState: 'idle', trigger: '上游完成后等你',
+      instruction: '', runState: 'idle', trigger: '汇合：上游完成后等你',
     },
   },
 ]
