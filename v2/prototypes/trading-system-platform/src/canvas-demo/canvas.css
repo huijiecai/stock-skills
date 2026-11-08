@@ -266,3 +266,15 @@
 .cv-ws-meta-light { margin-left: auto; color: #9aa7b8; }
 .cv-workspace > .cv-result { margin: 12px 14px 0; }
 .cv-wtabs { padding-top: 4px; }
+
+/* 调度 tab：视觉触发卡片 */
+.cv-triggers { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 8px; margin-top: 6px; }
+.cv-trigger-card {
+  display: grid; gap: 3px; text-align: left; padding: 10px 10px; cursor: pointer;
+  border: 1.5px solid #dce3ee; border-radius: 9px; background: #fff; transition: all .15s;
+}
+.cv-trigger-card:hover { border-color: #a9bce7; }
+.cv-trigger-card[data-on='true'] { border-color: #2457d6; background: #eaf0ff; box-shadow: 0 2px 8px rgba(36,87,214,.12); }
+.cv-trigger-card b { font-size: 11.5px; color: #172333; }
+.cv-trigger-card small { font-size: 9.5px; color: #8293a8; line-height: 1.4; }
+.cv-trigger-card[data-on='true'] b { color: #2457d6; }

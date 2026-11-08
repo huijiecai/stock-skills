@@ -255,7 +255,7 @@ function ResultView({ r }: { r: NodeResult }) {
 
 /* ───────── 节点管理工作台 ───────── */
 function NodeWorkspace({ node, api, onClose }: { node: CanvasNode; api: NodeApi; onClose: () => void }) {
-  const [tab, setTab] = useState<'config' | 'runs' | 'history'>('config')
+  const [tab, setTab] = useState<'config' | 'sched' | 'runs' | 'history'>('config')
   const d = node.data
   const k = KINDS[d.kind]
   const runs = RUNS_MOCK[node.id] ?? []
@@ -317,7 +317,7 @@ function NodeWorkspace({ node, api, onClose }: { node: CanvasNode; api: NodeApi;
       )}
 
       <div className="cv-wtabs">
-        {([['config', d.kind === 'human' ? '📝 配置' : '📝 指令与引用'], ['runs', `📋 全部执行 ${runs.length || ''}`], ['history', `🕘 版本 ${vers.length}`]] as const).map(([t, label]) => (
+        {([['config', d.kind === 'human' ? '📝 表单设计' : '📝 指令'], ['sched', '⏰ 调度'], ['runs', `📋 执行 ${runs.length || ''}`], ['history', `🕘 版本 ${vers.length}`]] as const).map(([t, label]) => (
           <button key={t} data-on={tab === t} onClick={() => setTab(t)}>{label}</button>
         ))}
       </div>
@@ -411,6 +411,72 @@ function NodeWorkspace({ node, api, onClose }: { node: CanvasNode; api: NodeApi;
             </select>
           </label>
           <div style={{ fontSize: 10.5, color: '#9aa7b8' }}>改动即时写入草稿并生成修订；画布节点亮 ✦ 待发布。</div>
+        </div>
+      )}
+
+      {tab === 'sched' && (
+        <div className="cv-ws-body">
+          <div className="cv-field" style={{ fontWeight: 700, fontSize: 11, color: '#566374' }}>
+            触发方式（选一张卡片）
+            <div className="cv-triggers">
+              {([
+                ['手动', '🖱️', '点按钮才跑', '调试/临时用'],
+                ['定时', '⏰', '每天固定时间', '盘前分析 08:35'],
+                ['轮转', '🔄', '跑完一轮马上下一轮', '盯实时变化'],
+                ['间隔', '⏱️', '每 N 分钟一轮', '节奏固定'],
+                ['汇合', '📥', '上游有新完成就跑', '等数据到齐再判断'],
+              ] as const).map(([val, icon, title, desc]) => {
+                const active = (d.trigger ?? '手动').startsWith(val === '轮转' ? '盘中连续' : val === '间隔' ? '定时间隔' : val === '汇合' ? '汇合' : val)
+                return (
+                  <button key={val} className="cv-trigger-card" data-on={active}
+                    onClick={() => api.update(node.id, {
+                      trigger: { '手动': '手动', '定时': '定时 08:35', '轮转': '盘中连续轮转（跑完即下一轮）', '间隔': '定时间隔（每 5 分钟）', '汇合': '汇合：上游有新完成' }[val] ?? '手动',
+                    })}>
+                    <span style={{ fontSize: 18 }}>{icon}</span>
+                    <b>{title}</b>
+                    <small>{desc}</small>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
+          <label className="cv-field">执行窗口（定时/轮转/间隔只在窗口内触发；叠加交易日历，节假日自动跳过）
+            <select value={d.window ?? '全天 09:15–15:00'} onChange={e => api.update(node.id, { window: e.target.value })}>
+              <option>全天 09:15–15:00</option><option>仅早盘 09:15–11:30</option>
+              <option>仅午盘 13:00–15:00</option><option>任意（定时点生效）</option>
+            </select>
+          </label>
+
+          {d.trigger?.startsWith('定时') && (
+            <label className="cv-field">定时时间
+              <input type="time" defaultValue="08:35" style={{ width: 120 }} />
+            </label>
+          )}
+          {d.trigger?.startsWith('定时间隔') && (
+            <label className="cv-field">间隔（分钟）
+              <input type="number" defaultValue={5} min={1} max={60} style={{ width: 80 }} />
+            </label>
+          )}
+          {d.trigger?.startsWith('汇合') && (
+            <div className="cv-field" style={{ fontWeight: 700, fontSize: 11, color: '#566374' }}>
+              汇合条件
+              <div style={{ fontWeight: 400, display: 'grid', gap: 6, marginTop: 4 }}>
+                {upstream.length === 0 && <div style={{ fontSize: 11, color: '#9aa7b8' }}>无上游——先从画布拉线</div>}
+                {upstream.map(u => (
+                  <div key={u.id} className="cv-form-row">
+                    <input type="checkbox" defaultChecked style={{ marginRight: 8 }} />
+                    <span>🔗 {u.name}（必需）</span>
+                    <span style={{ flex: 1 }} />
+                    <span style={{ color: '#8293a8', fontSize: 10 }}>有新完成 → 检查全部必需</span>
+                  </div>
+                ))}
+                <div style={{ fontSize: 10.5, color: '#9aa7b8', marginTop: 2 }}>
+                  规则：任一必需上游新完成 → 检查全部必需是否可装配 → 触发本节点（边缘触发，不空跑）
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
