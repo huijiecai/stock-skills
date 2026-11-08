@@ -64,6 +64,7 @@ type CanvasNodeData = {
   instruction?: string
   tools?: string[]
   schemaDecl?: string   // 数据表=列声明；建议单=条目字段声明（类型即保证的一部分）
+  window?: string        // 执行窗口：定时/轮转/间隔只在窗口内触发
   runState: RunState
   lastRun?: string
   lastOutput?: string
@@ -94,7 +95,7 @@ const initialNodes: CanvasNode[] = [
       subtitle: '产出：盘前文档（每天一次）',
       instruction: '搜索 @隔夜新闻，分析今天哪些板块可能有预期、持续性如何，输出盘前分析文档（板块+理由+强度）。',
       tools: ['隔夜新闻'],
-      runState: 'ok', lastRun: '11-08 08:35 · 文档', trigger: '定时 08:35',
+      runState: 'ok', lastRun: '11-08 08:35 · 文档', trigger: '定时 08:35', window: '任意（定时点生效）',
     },
   },
   {
@@ -104,7 +105,7 @@ const initialNodes: CanvasNode[] = [
       schemaDecl: '板块, 涨幅, 主力净流入, 领涨股',
       instruction: '整理 @板块排名 与 @上证指数，按列声明填出当日数据表，按涨幅排序。',
       tools: ['板块排名', '上证指数'],
-      runState: 'ok', lastRun: '11-08 10:01 · 12 行（第4轮）', trigger: '盘中连续轮转（跑完即下一轮，交易窗口内）',
+      runState: 'ok', lastRun: '11-08 10:01 · 12 行（第4轮）', trigger: '盘中连续轮转（跑完即下一轮）', window: '全天 09:15–15:00',
     },
   },
   {
@@ -114,7 +115,7 @@ const initialNodes: CanvasNode[] = [
       schemaDecl: '标的, 方向, 数量, 价格, 理由',
       instruction: '结合 @盘前分析 的文档和 @盘中数据 的表，按首板接力策略找今日买点，按字段声明输出建议单；用 @持仓 检查重复。',
       tools: ['持仓'],
-      runState: 'ok', lastRun: '11-08 10:02 · 2 条建议（第3轮）', trigger: '汇合：全部必需上游完成',
+      runState: 'ok', lastRun: '11-08 10:02 · 2 条建议（第3轮）', trigger: '汇合：上游有新完成', window: '仅早盘 09:15–11:30',
     },
   },
   {
@@ -204,7 +205,8 @@ function StageNode({ id, data, selected }: { id: string; data: CanvasNodeData; s
             ))}
           </div>
         )}
-        {data.lastRun && <div style={{ fontSize: 10.5, color: '#566374', marginTop: 4 }}>上次：{data.lastRun}</div>}
+        <div style={{ fontSize: 10, color: '#8293a8', marginTop: 4 }}>⏰ {data.trigger ?? '手动'}{data.window && data.window !== '任意（定时点生效）' ? ` · ${data.window.replace('全天 ', '')}` : ''}</div>
+        {data.lastRun && <div style={{ fontSize: 10.5, color: '#566374', marginTop: 2 }}>上次：{data.lastRun}</div>}
         <div style={{ fontSize: 10, color: '#b7c2d2', marginTop: 6 }}>单击 → 管理（指令 · 执行记录 · 历史）</div>
       </div>
       <Handle type="source" position={Position.Right} style={{ background: k.color }} />
@@ -364,6 +366,12 @@ function NodeWorkspace({ node, api, onClose }: { node: CanvasNode; api: NodeApi;
             </>
           )}
 
+          <label className="cv-field">执行窗口（定时/轮转/间隔只在窗口内触发；叠加交易日历）
+            <select value={d.window ?? '全天 09:15–15:00'} onChange={e => api.update(node.id, { window: e.target.value })}>
+              <option>全天 09:15–15:00</option><option>仅早盘 09:15–11:30</option>
+              <option>仅午盘 13:00–15:00</option><option>任意（定时点生效）</option>
+            </select>
+          </label>
           <label className="cv-field">触发
             <select value={d.trigger?.startsWith('汇合') ? '汇合' : d.trigger?.startsWith('定时') ? '定时' : d.trigger?.startsWith('盘中连续') ? '轮转' : d.trigger?.startsWith('定时间隔') ? '间隔' : '手动'}
               onChange={e => api.update(node.id, {
