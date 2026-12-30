@@ -397,3 +397,67 @@ def test_stage_triggers_persist_all_three_types(app):
         assert sig_triggers["event"]["source_stage_code"] == "SCN"
         assert sig_triggers["condition"]["condition_expression"] == "index_chg > 0.01"
         assert sig_triggers["condition"]["timezone"] == "Asia/Shanghai"
+
+
+def test_stage_reorder_writes_new_revision_and_order(app):
+    """reorder 必须真正改变 position，否则内容 hash 不变，保存会变成 no-op。"""
+    with authed_client(app, "sys-reorder@test.io") as (c, _):
+        system = create_system(c)
+        sid = system["id"]
+        add = patch_draft(c, sid, 1, ops=[
+            add_stage_op(code="AAA", name="第一步", position=0),
+            add_stage_op(code="BBB", name="第二步", position=0),
+        ])
+        assert add.status_code == 200, add.text
+        draft = get_draft(c, sid)
+        ids = [s["stage_id"] for s in draft["content"]["stages"]]
+        assert [s["code"] for s in draft["content"]["stages"]] == ["AAA", "BBB"]
+
+        resp = patch_draft(c, sid, draft["lockRevision"], ops=[
+            {"op": "reorder", "stage_ids": [ids[1], ids[0]]},
+        ])
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["data"]["result"]["changed"] is True
+        draft = get_draft(c, sid)
+        assert [s["code"] for s in draft["content"]["stages"]] == ["BBB", "AAA"]
+        assert [s["position"] for s in draft["content"]["stages"]] == [1, 2]
+
+
+def test_stage_permissions_persist_across_revision(app):
+    with authed_client(app, "sys-perm@test.io") as (c, _):
+        system = create_system(c)
+        sid = system["id"]
+        patch_draft(c, sid, 1, ops=[add_stage_op(code="BUY", name="买入")])
+        draft = get_draft(c, sid)
+        stage = draft["content"]["stages"][0]
+        assert stage["permissions"] == {"buy": "confirm", "sell": "confirm"}
+        resp = patch_draft(c, sid, draft["lockRevision"], ops=[{
+            "op": "update", "stage_id": stage["stage_id"],
+            "fields": {"permissions": {"buy": "auto", "sell": "confirm"}},
+        }])
+        assert resp.status_code == 200, resp.text
+        draft = get_draft(c, sid)
+        assert draft["content"]["stages"][0]["permissions"] == {"buy": "auto", "sell": "confirm"}
+
+
+def test_stage_without_code_gets_internal_unique_code(app):
+    with authed_client(app, "sys-autocode@test.io") as (c, _):
+        system = create_system(c)
+        sid = system["id"]
+        patch_draft(c, sid, 1, ops=[add_stage_op(code="", name="无短码阶段")])
+        draft = get_draft(c, sid)
+        stages = draft["content"]["stages"]
+        assert len(stages[0]["code"]) == 6
+        first = stages[0]["code"]
+        patch_draft(c, sid, draft["lockRevision"], ops=[add_stage_op(code="", name="第二个阶段")])
+        draft = get_draft(c, sid)
+        assert draft["content"]["stages"][1]["code"] != first
+
+
+def test_system_can_be_created_without_code(app):
+    with authed_client(app, "sys-code-hidden@test.io") as (c, _):
+        resp = c.post("/api/v1/systems", json={"name": "无短码系统"},
+                      headers={"Idempotency-Key": f"c-{uuid.uuid4().hex}"})
+        assert resp.status_code == 201, resp.text
+        system = resp.json()["data"]["system"]
+        assert len(system["code"]) == 6

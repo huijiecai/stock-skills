@@ -1,0 +1,21 @@
+{
+  "name": "trading-agent-studio",
+  "version": "1.0.0",
+  "description": "",
+  "scripts": {
+    "test": "node --test model.test.js",
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build"
+  },
+  "keywords": [],
+  "type": "module",
+  "dependencies": {
+    "@xyflow/react": "^12.12.1",
+    "lucide-react": "^1.92.0",
+    "playwright": "^1.66.0",
+    "prettier": "^3.10.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "vite": "^8.4.3"
+  }
+}

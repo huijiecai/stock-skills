@@ -1,18 +1,23 @@
-import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ReactFlow, ReactFlowProvider, Background, BackgroundVariant, Controls, MiniMap,
-  addEdge, useEdgesState, useNodesState, Handle, Position, MarkerType,
+  addEdge, useEdgesState, useNodesState, useReactFlow, useUpdateNodeInternals, Handle, Position, MarkerType,
   type Edge, type Node, type NodeTypes,
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import './canvas.css'
+import { VerifyDrawer, VerifyDayModal, PublishModal } from './VerifyPanel'
+import { RunWorkspace } from './RunWorkspace'
+import { DELTA_TEXT, RANGES, computeVerdict, dayOutcome, type RangeKey, type VerifyDelta, type VerifyState } from './verify'
 
 /**
- * 画布 Demo v9 —— 零代码模型定稿：
- * 节点只有 ✨AI（自然语言指令 + @引用 → 产出资源）和 👤人工（运行时拍板）。
- * 数据获取不再是节点类型，而是 AI 指令里的 @平台工具（隔夜新闻/上证指数/
- * 板块排名/持仓…，自动锚定 trading_date）。上游节点产出资源，可被 @ 引用。
- * 执行：单节点/整图 × 当天/回溯任一交易日。
+ * 画布 Demo v13 —— 开发 + 验证共用一张图（LIBLIB 理念移植）：
+ * - 节点类型 = 产出保证（📄文档 / 📊数据表 / 📋建议单 / 👤人工），数据=AI 指令里的 @平台工具，
+ *   工具自动锚定 trading_date；上游产物可被 @ 引用。
+ * - 开发模式：改指令 / 定契约 / 整图运行某个交易日。
+ * - 验证模式：同一冻结案例跑 A（草稿 r8）与 B（发布版 v3），逐日判定写回节点上的
+ *   日期条；差异表从底部抽屉展开，点行看两侧当天产物与证据引用，结论可直接带进发布。
+ * - 人工节点不参与对比（不代用户拍板）；验证只读，不写草稿、不写账户。
  */
 
 type Kind = 'doc' | 'table' | 'proposal' | 'human'
@@ -87,6 +92,10 @@ type NodeApi = {
 }
 const NodeApiContext = createContext<NodeApi>(null as never)
 
+/** 验证进度下发给节点卡片：每格=一个交易日的 A/B 判定 */
+type VerifyView = { dates: string[]; cells: Record<string, Record<string, VerifyDelta>>; running: boolean; readOnly: boolean }
+const VerifyContext = createContext<VerifyView>({ dates: [], cells: {}, running: false, readOnly: false })
+
 /* 示例图 = 用户的短线例子：盘前文档 + 盘中数据表 → 汇入策略建议单 → 人工复核 */
 const initialNodes: CanvasNode[] = [
   {
@@ -95,11 +104,11 @@ const initialNodes: CanvasNode[] = [
       subtitle: '产出：盘前文档（每天一次）',
       instruction: '搜索 @隔夜新闻，分析今天哪些板块可能有预期、持续性如何，输出盘前分析文档（板块+理由+强度）。',
       tools: ['隔夜新闻'],
-      result: { kind: 'doc', title: '盘前分析文档（as_of=11-08）', items: [
+      result: { kind: 'doc', title: '盘前分析文档（as_of=11-12）', items: [
           { head: '地产链 ★★★（看多）', body: '隔夜政策加码保障房；建材成交连续 3 日回暖，主线延续性强。' },
           { head: '消费 ★（回避）', body: '隔夜数据不及预期，北向流出，短期无催化。' },
         ] },
-      runState: 'ok', lastRun: '11-08 08:35 · 文档', trigger: '定时 08:35', window: '任意（定时点生效）',
+      runState: 'ok', lastRun: '11-12 08:35 · 文档', trigger: '定时 08:35', window: '任意（定时点生效）',
     },
   },
   {
@@ -109,10 +118,10 @@ const initialNodes: CanvasNode[] = [
       schemaDecl: '板块, 涨幅, 主力净流入, 领涨股',
       instruction: '整理 @板块排名 与 @上证指数，按列声明填出当日数据表，按涨幅排序。',
       tools: ['板块排名', '上证指数'],
-      result: { kind: 'table', title: '板块数据表（as_of=11-08 第4轮）', cols: ['板块', '涨幅', '主力净流入(亿)', '领涨股'], rows: [
+      result: { kind: 'table', title: '板块数据表（as_of=11-12 第4轮）', cols: ['板块', '涨幅', '主力净流入(亿)', '领涨股'], rows: [
           ['房地产', '+3.2%', '18.4', '平安地产'], ['建筑材料', '+2.1%', '9.8', '天山股份'], ['银行', '+0.6%', '4.1', '招商银行'],
         ], count: 12 },
-      runState: 'ok', lastRun: '11-08 10:01 · 12 行（第4轮）', trigger: '盘中连续轮转（跑完即下一轮）', window: '全天 09:15–15:00',
+      runState: 'ok', lastRun: '11-12 10:01 · 12 行（第4轮）', trigger: '盘中连续轮转（跑完即下一轮）', window: '全天 09:15–15:00',
     },
   },
   {
@@ -122,11 +131,11 @@ const initialNodes: CanvasNode[] = [
       schemaDecl: '标的, 方向, 数量, 价格, 理由',
       instruction: '结合 @盘前分析 的文档和 @盘中数据 的表，按首板接力策略找今日买点，按字段声明输出建议单；用 @持仓 检查重复。',
       tools: ['持仓'],
-      result: { kind: 'doc', title: '建议单（as_of=11-08 第3轮）', items: [
+      result: { kind: 'doc', title: '建议单（as_of=11-12 第3轮）', items: [
           { head: 'BUY 平安地产 2000股 @12.34', body: '地产首板 + 板块排名 #1 + 盘前 ★★★；@持仓 无重复。' },
           { head: '观望 万科A', body: '量比 1.9 未达阈值；若午后翻红可重估。' },
         ] },
-      runState: 'ok', lastRun: '11-08 10:02 · 2 条建议（第3轮）', trigger: '汇合：上游有新完成', window: '仅早盘 09:15–11:30',
+      runState: 'ok', lastRun: '11-12 10:02 · 2 条建议（第3轮）', trigger: '汇合：上游有新完成', window: '仅早盘 09:15–11:30',
     },
   },
   {
@@ -149,28 +158,28 @@ type MockRun = { date: string; status: string; dur: string; out: string }
 type MockVer = { rev: string; when: string; note: string; cur?: boolean }
 const RUNS_MOCK: Record<string, MockRun[]> = {
   pre: [
-    { date: '11-08 08:35', status: '成功', dur: '36s', out: '盘前文档：地产★★★' },
-    { date: '11-07 08:35', status: '成功', dur: '41s', out: '盘前文档：科技分化' },
+    { date: '11-12 08:35', status: '成功', dur: '36s', out: '盘前文档：地产★★★' },
+    { date: '11-11 08:35', status: '成功', dur: '41s', out: '盘前文档：科技分化' },
   ],
   mkt: [
-    { date: '11-08 10:01', status: '成功', dur: '9s', out: '12 行 · 地产#1' },
-    { date: '11-08 09:31', status: '成功', dur: '8s', out: '10 行 · 地产#2' },
+    { date: '11-12 10:01', status: '成功', dur: '9s', out: '12 行 · 地产#1' },
+    { date: '11-12 09:31', status: '成功', dur: '8s', out: '10 行 · 地产#2' },
   ],
   strat: [
-    { date: '11-08 10:02', status: '成功', dur: '48s', out: '2 条建议（第3轮）' },
-    { date: '11-08 09:41', status: '成功', dur: '45s', out: '1 条建议（第2轮）' },
-    { date: '11-08 09:31', status: '成功', dur: '44s', out: '0 条（第1轮观望）' },
+    { date: '11-12 10:02', status: '成功', dur: '48s', out: '2 条建议（第3轮）' },
+    { date: '11-12 09:41', status: '成功', dur: '45s', out: '1 条建议（第2轮）' },
+    { date: '11-12 09:31', status: '成功', dur: '44s', out: '0 条（第1轮观望）' },
   ],
   rvw: [],
 }
 const VERS_MOCK: Record<string, MockVer[]> = {
   strat: [
-    { rev: 'r8 · 当前草稿', when: '11-07 21:40', note: '指令补"用 @持仓 检查重复持仓"', cur: true },
-    { rev: 'r5', when: '11-05 22:10', note: '加 @板块排名 工具引用' },
+    { rev: 'r8 · 当前草稿', when: '11-11 21:40', note: '指令补"用 @持仓 检查重复持仓"', cur: true },
+    { rev: 'r5', when: '11-09 22:10', note: '加 @板块排名 工具引用' },
     { rev: 'r3', when: '11-03 19:05', note: '初始版本' },
   ],
   pre: [
-    { rev: 'r7 · 当前草稿', when: '11-06 09:00', note: '文档格式改为 板块+理由+强度', cur: true },
+    { rev: 'r7 · 当前草稿', when: '11-10 09:00', note: '文档格式改为 板块+理由+强度', cur: true },
     { rev: 'r2', when: '11-03 19:05', note: '初始版本' },
   ],
 }
@@ -178,14 +187,34 @@ const VERS_MOCK: Record<string, MockVer[]> = {
 /* ───────── 节点卡片 ───────── */
 function StageNode({ id, data, selected }: { id: string; data: CanvasNodeData; selected?: boolean }) {
   const api = useContext(NodeApiContext)
+  const verify = useContext(VerifyContext)
+  const updateNodeInternals = useUpdateNodeInternals()
+  const firstMeasure = useRef(true)
   const k = KINDS[data.kind]
   const light = RUN_LIGHT[data.runState]
+  const verifyCells = verify.dates.map(date => verify.cells[id]?.[date] ?? 'pending')
+  const better = verifyCells.filter(cell => cell === 'better').length
+  const worse = verifyCells.filter(cell => cell === 'worse').length
+  const pending = verifyCells.filter(cell => cell === 'pending').length
+
+  /* 验证条是运行时才出现的额外高度：显式让 ReactFlow 重新量一次节点，否则 fitView 会用旧高度 */
+  useEffect(() => {
+    if (firstMeasure.current) {
+      firstMeasure.current = false
+      return
+    }
+    updateNodeInternals(id)
+  }, [id, verify.dates.length, updateNodeInternals])
 
   return (
     <div style={{
       minWidth: 220, maxWidth: 300, borderRadius: 10, background: '#fff',
-      border: selected ? `2px solid ${k.color}` : '1px solid #dce3ee',
-      borderTop: `4px solid ${k.color}`,
+      borderTopWidth: 4, borderRightWidth: 1, borderBottomWidth: 1, borderLeftWidth: 1,
+      borderStyle: 'solid',
+      borderTopColor: k.color,
+      borderRightColor: selected ? k.color : '#dce3ee',
+      borderBottomColor: selected ? k.color : '#dce3ee',
+      borderLeftColor: selected ? k.color : '#dce3ee',
       boxShadow: selected ? `0 8px 22px ${k.color}26` : '0 4px 14px rgba(22,32,43,.07)',
       fontFamily: 'inherit', cursor: 'grab',
     }}>
@@ -204,9 +233,11 @@ function StageNode({ id, data, selected }: { id: string; data: CanvasNodeData; s
         </div>
         <div style={{ fontSize: 13.5, fontWeight: 800, marginTop: 5 }}>
           {data.name}
-          <span style={{ float: 'right', display: 'flex', gap: 4 }}>
-            <button className="cv-icon-btn" title="删除节点" onClick={() => api.remove(id)}>🗑</button>
-          </span>
+          {!verify.readOnly && (
+            <span style={{ float: 'right', display: 'flex', gap: 4 }}>
+              <button className="cv-icon-btn" title="删除节点" onClick={() => api.remove(id)}>🗑</button>
+            </span>
+          )}
         </div>
         <div style={{ fontSize: 11, color: '#8293a8', marginTop: 2 }}>{data.subtitle}</div>
         {data.kind !== 'human' && (
@@ -217,6 +248,28 @@ function StageNode({ id, data, selected }: { id: string; data: CanvasNodeData; s
           </div>
         )}
         <div style={{ fontSize: 10, color: '#8293a8', marginTop: 4 }}>⏰ {data.trigger ?? '手动'}{data.window && data.window !== '任意（定时点生效）' ? ` · ${data.window.replace('全天 ', '')}` : ''}</div>
+        {verify.dates.length > 0 && (
+          <div className="cv-node-verify" title="每个格子是一个交易日的 A/B 判定，点开节点看逐日差异">
+            <div className="cv-node-days">
+              {verify.dates.map((date, index) => (
+                <span key={date} className={`cv-day cv-day-${verifyCells[index]}`} title={`${date} · ${DELTA_TEXT[verifyCells[index]]}`}>
+                  {date.slice(3)}
+                </span>
+              ))}
+            </div>
+            <div className="cv-node-verify-foot">
+              {data.kind === 'human'
+                ? '人工节点 · 对比中不代你拍板'
+                : verify.running
+                  ? `A/B 验证中 · 还有 ${pending} 天`
+                  : pending === verify.dates.length
+                    ? `待验证 · 共 ${verify.dates.length} 个交易日`
+                    : better + worse > 0
+                      ? `A/B 逐日：草稿更优 ${better} 天${worse ? ` · 更差 ${worse} 天` : ''}`
+                      : 'A/B 逐日：结论一致'}
+            </div>
+          </div>
+        )}
         {data.lastRun && <div style={{ fontSize: 10.5, color: '#566374', marginTop: 2 }}>上次：{data.lastRun}</div>}
         <div style={{ fontSize: 10, color: '#b7c2d2', marginTop: 6 }}>单击 → 管理（指令 · 执行记录 · 历史）</div>
       </div>
@@ -254,7 +307,7 @@ function ResultView({ r }: { r: NodeResult }) {
 }
 
 /* ───────── 节点管理工作台 ───────── */
-function NodeWorkspace({ node, api, onClose }: { node: CanvasNode; api: NodeApi; onClose: () => void }) {
+function NodeWorkspace({ node, api, mode, onClose }: { node: CanvasNode; api: NodeApi; mode: 'dev' | 'verify'; onClose: () => void }) {
   const d = node.data
   const k = KINDS[d.kind]
   const runs = RUNS_MOCK[node.id] ?? []
@@ -276,8 +329,9 @@ function NodeWorkspace({ node, api, onClose }: { node: CanvasNode; api: NodeApi;
         <b style={{ fontSize: 16 }}>{d.name}</b>
         <span className="cv-mono" style={{ color: '#8293a8', fontSize: 11 }}>{d.code}</span>
         <span style={{ flex: 1 }} />
-        {isAI && <button className="cv-tool" onClick={() => api.runOne(node.id)}>✨ 生成</button>}
-        {d.kind === 'human' && <button className="cv-tool" onClick={() => api.runOne(node.id)}>▶ 送审</button>}
+        {isAI && mode === 'dev' && <button className="cv-tool" onClick={() => api.runOne(node.id)}>✨ 生成</button>}
+        {d.kind === 'human' && mode === 'dev' && <button className="cv-tool" onClick={() => api.runOne(node.id)}>▶ 送审</button>}
+        {mode === 'verify' && <span className="cv-ws-mode">🔍 验证模式 · 只读回放</span>}
         <button className="cv-ws-close" onClick={onClose}>✕</button>
       </div>
 
@@ -310,9 +364,18 @@ function NodeWorkspace({ node, api, onClose }: { node: CanvasNode; api: NodeApi;
         {/* ② 指令（主角，最大面积） */}
         {isAI && (
           <>
+            {mode === 'verify' && node.id === 'strat' && (
+              <div className="cv-ab-compare">
+                <div><b>A</b><span>草稿 r8</span><em>量比 ≥ 2.5</em></div>
+                <span className="cv-ab-vs">vs</span>
+                <div><b>B</b><span>发布版 v3</span><em>量比 ≥ 2.2</em></div>
+                <small>两个快照用同一份冻结输入；验证只读，不改草稿。</small>
+              </div>
+            )}
             <textarea
               className="cv-instr"
               rows={4}
+              readOnly={mode === 'verify'}
               placeholder={d.kind === 'table' ? '怎么填这张表…（用 @工具 拉数据，@上游 引用产物）' : d.kind === 'proposal' ? '怎么判断…（结合 @上游 产物，用 @工具 查数据）' : '想分析什么…（用 @工具 搜新闻查行情）'}
               value={d.instruction ?? ''}
               onChange={e => api.update(node.id, { instruction: e.target.value })}
@@ -465,16 +528,45 @@ function CanvasDemoInner() {
   const [wsId, setWsId] = useState<string | null>(null)
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [palettePos, setPalettePos] = useState<{ x: number; y: number } | null>(null)
-  const [tradingDate, setTradingDate] = useState('今天（11-08）')
+  const [tradingDate, setTradingDate] = useState('今天（11-12）')
+  const [mode, setMode] = useState<'dev' | 'verify'>('dev')
+  const [range, setRange] = useState<RangeKey>('5d')
+  const [verify, setVerify] = useState<VerifyState | null>(null)
+  const [verifyExpanded, setVerifyExpanded] = useState(true)
+  const [dayDate, setDayDate] = useState<string | null>(null)
+  const [publishOpen, setPublishOpen] = useState(false)
+  const [published, setPublished] = useState('v3')
+  const [runOpen, setRunOpen] = useState(false)
+  const verifyRunningRef = useRef(false)
+  const verifyRef = useRef<VerifyState | null>(null)
+  const flow = useReactFlow()
+  const fitCanvas = useCallback((delay = 80) => {
+    window.setTimeout(() => { void flow.fitView({ padding: 0.18, duration: 260 }) }, delay)
+  }, [flow])
+
+  /* 首屏 fitView 可能早于节点测量完成（画布会放大到 maxZoom），测量后补一次 */
+  useEffect(() => {
+    const timer = window.setTimeout(() => { void flow.fitView({ padding: 0.18, duration: 0 }) }, 350)
+    return () => window.clearTimeout(timer)
+  }, [flow])
   const [chat, setChat] = useState<Msg[]>([
-    { role: 'sys', text: 'AI 设计者 · 看着整张画布。零代码：说"帮我搭一个尾盘选股系统"我直接生成节点；也能 @节点 改指令、发起回溯。' },
+    { role: 'sys', text: 'AI 设计者 · 看着整张画布。零代码：说"帮我搭一个尾盘选股系统"我直接生成节点；也能 @节点 改指令、切到「验证」跑同条件对比。' },
   ])
 
   const say = useCallback((role: 'ai' | 'sys', text: string) => setChat(c => [...c, { role, text }]), [])
 
+  useEffect(() => { verifyRef.current = verify }, [verify])
+
   const update = useCallback((id: string, patch: Partial<CanvasNodeData>) => {
     setNodes(nds => nds.map(n => (n.id === id ? { ...n, data: { ...n.data, ...patch } } : n)))
-  }, [setNodes])
+    const touchesDraft = 'instruction' in patch || 'schemaDecl' in patch || 'tools' in patch
+    if (!touchesDraft) return
+    if (verifyRef.current?.verdict) {
+      say('sys', '草稿已修改：上次同条件验证的结论失效，重新验证后才能作为发布证据。')
+      verifyRef.current = null
+    }
+    setVerify(current => (current?.verdict ? null : current))
+  }, [setNodes, say])
 
   const remove = useCallback((id: string) => {
     setNodes(nds => nds.filter(n => n.id !== id))
@@ -595,6 +687,92 @@ function CanvasDemoInner() {
     }
   }, [update, say, tradingDate])
 
+  const markCell = useCallback((nodeId: string, date: string, delta: VerifyDelta) => {
+    setVerify(v => (v ? { ...v, cells: { ...v.cells, [nodeId]: { ...(v.cells[nodeId] ?? {}), [date]: delta } } } : v))
+  }, [])
+
+  /** 验证 = 同一案例跑两个快照；结果逐日写回节点，不产生第二套执行页面 */
+  const runVerify = useCallback(async (nextRange?: RangeKey) => {
+    if (verifyRunningRef.current) return
+    verifyRunningRef.current = true
+    const key = nextRange ?? range
+    const dates = RANGES[key].dates
+    setRange(key)
+    setMode('verify')
+    setWsId(null)
+    setPublishOpen(false)
+    setVerify(prev => ({ dates, cells: {}, running: true, progress: '冻结输入…', caseIds: prev?.caseIds ?? [] }))
+    setVerifyExpanded(true)
+    fitCanvas()
+    const layers = topoLayers(nodes, edges)
+    for (let index = 0; index < dates.length; index += 1) {
+      const date = dates[index]
+      for (const layer of layers) {
+        for (const id of layer) {
+          const node = nodes.find(item => item.id === id)
+          if (!node) continue
+          setVerify(v => (v ? { ...v, progress: `第 ${index + 1}/${dates.length} 天 · ${node.data.name}` } : v))
+          setNodes(nds => nds.map(item => (item.id === id ? { ...item, data: { ...item.data, runState: 'running' } } : item)))
+          await new Promise(resolve => setTimeout(resolve, node.data.kind === 'human' ? 120 : 260))
+          const outcome = dayOutcome(id, node.data.kind, date)
+          markCell(id, date, outcome.delta)
+          setNodes(nds => nds.map(item => (item.id === id
+            ? { ...item, data: { ...item.data, runState: outcome.delta === 'skipped' ? 'idle' : outcome.delta === 'worse' ? 'failed' : 'ok' } }
+            : item)))
+        }
+      }
+    }
+    const verdict = computeVerdict(key)
+    setVerify(v => (v ? { ...v, running: false, progress: '', verdict } : v))
+    setVerifyExpanded(true)
+    fitCanvas(120)
+    fitCanvas(520)
+    const choices = published === 'v3'
+      ? ['看逐日差异', '采用并发布 v4', '存为测试案例']
+      : ['看逐日差异', '存为测试案例']
+    setChat(c => [...c, { role: 'ai', text: `验证完成（${RANGES[key].label}）：${verdict.summary}`, choices }])
+    verifyRunningRef.current = false
+  }, [range, nodes, edges, markCell, setNodes, fitCanvas, published])
+
+  const saveCase = useCallback(() => {
+    if (!verify?.verdict) return
+    if (verify.caseIds.length >= 3) {
+      say('sys', '演示最多保留 3 个测试案例；真实实现会按系统配额管理。')
+      return
+    }
+    const id = `TC-${String(verify.caseIds.length + 1).padStart(2, '0')}`
+    setVerify({ ...verify, caseIds: [...verify.caseIds, id] })
+    setDayDate(null)
+    say('sys', `已存为测试案例 ${id}：${RANGES[range].label}的冻结输入随案例保存，之后验证默认带上它做回归。`)
+  }, [verify, range, say])
+
+  const publish = useCallback(() => {
+    if (!verify?.verdict || published !== 'v3') return
+    setPublishOpen(false)
+    setPublished('v4')
+    setVerify({ ...verify, sealed: 'v4' })
+    say('sys', 'v4 已发布（演示）：4 个节点 / 3 条纪律冻结，本次对比证据随版本封存。')
+    setChat(c => [...c, { role: 'ai', text: '发布完成。草稿与发布版现已一致；下一步可挂模拟账户，让 v4 按触发自动运行。', choices: ['去账户创建运行计划'] }])
+  }, [verify, say, published])
+
+  const switchMode = useCallback((next: 'dev' | 'verify') => {
+    if (next === mode) return
+    setMode(next)
+    setWsId(null)
+    setPaletteOpen(false)
+    setPaneMenu(null)
+    if (next === 'verify') {
+      if (!verify) {
+        setVerify({ dates: RANGES[range].dates, cells: {}, running: false, progress: '', caseIds: [] })
+        setVerifyExpanded(false)
+      }
+      fitCanvas()
+      say('sys', '验证模式：选范围 → 开始验证；A/B 逐日差异会留在节点上，结论可直接带进发布。')
+    } else {
+      fitCanvas()
+    }
+  }, [mode, verify, say, fitCanvas, range])
+
   const autoLayout = useCallback(() => {
     const layers = topoLayers(nodes, edges)
     const byId = new Map(nodes.map(n => [n.id, n]))
@@ -618,10 +796,10 @@ function CanvasDemoInner() {
       say('sys', `已直接写入草稿（可回滚）：量比 → ${v}`)
     } else {
       update('strat', { instruction: newInstr })
-      say('sys', `自主模式：已写入草稿，正在以 11-07 回溯验证…`)
-      setTimeout(() => say('sys', `回溯汇总（11-05~11-07）：假信号 3→1 ✅ 建议保留 ${v}`), 900)
+      say('sys', `自主模式：已写入草稿（量比 → ${v}），正在跑近3日同条件验证…`)
+      void runVerify('3d')
     }
-  }, [aimMode, update, say])
+  }, [aimMode, update, say, runVerify])
 
   const send = useCallback(() => {
     const text = input.trim()
@@ -639,171 +817,267 @@ function CanvasDemoInner() {
       return
     }
     if (/量比|阈值/.test(text)) {
-      setChat(c => [...c, { role: 'ai', text: '回溯近 3 个交易日显示 2.2 多 3 次假信号，建议 2.5。要验证吗？', choices: ['直接改 2.5', '回溯 11-05~11-07 验证', '维持 2.2'] }])
+      setChat(c => [...c, { role: 'ai', text: '回溯近 3 个交易日显示 2.2 多 3 次假信号，建议 2.5。要验证吗？', choices: ['直接改 2.5', '回溯 11-09~11-11 验证', '维持 2.2'] }])
       return
     }
-    if (/回溯|回测|复盘/.test(text)) {
-      say('sys', `已发起回溯（演示）：11-05~11-07 × 当前草稿，工具与上游引用按各交易日锚定，完成后在节点「执行记录」查看。`)
+    if (/验证|对比|回溯|回测/.test(text)) {
+      void runVerify('5d')
       return
     }
     if (text.startsWith('@')) {
       const name = text.slice(1, 6)
-      say('ai', `看了「${name}…」：指令/引用没大问题。可直接说"@短线策略 量比改 2.5"。`)
+      say('ai', `看了「${name}…」：指令/引用没大问题。可直接说"@短线策略 量比改 2.5"，或切到「验证」跑同条件对比。`)
       return
     }
-    say('ai', `（${model}）我能零代码帮你搭图、改指令、发起回溯。试试"帮我搭一个尾盘选股系统"。`)
-  }, [input, addNode, connect, say, model])
+    say('ai', `（${model}）我能零代码帮你搭图、改指令、跑同条件验证。试试"帮我搭一个尾盘选股系统"或"验证近5日"。`)
+  }, [input, addNode, connect, say, model, runVerify])
 
   const pickChoice = useCallback((text: string) => {
     setChat(c => [...c.map(m => ({ ...m, choices: undefined })), { role: 'user', text }])
     if (text.includes('直接改')) applyThreshold('2.5')
-    else if (text.includes('回溯')) say('sys', '回溯已排队（11-05~11-07 ×3 日），结果在「执行记录」聚合查看。')
+    else if (text.includes('回溯') || text.includes('验证')) void runVerify('3d')
+    else if (text.includes('逐日')) {
+      setVerifyExpanded(true)
+      say('sys', '验证结果已展开：点任意一行查看两侧当天的产物与证据引用。')
+    } else if (text.includes('发布')) {
+      if (published !== 'v3') say('sys', `${published} 已发布；如需再发新版，先在开发模式产生新的草稿修订。`)
+      else if (verify?.verdict) setPublishOpen(true)
+      else say('ai', '先跑一次验证，发布审查才有可引用的对比证据。')
+    } else if (text.includes('案例')) saveCase()
+    else if (text.includes('账户')) say('sys', '账户页在演示中省略：v4 可挂模拟账户，默认只读观察。')
     else say('ai', '好，维持不动。')
-  }, [applyThreshold, say])
+  }, [applyThreshold, say, runVerify, verify, saveCase, published])
 
   const [paneMenu, setPaneMenu] = useState<{ x: number; y: number } | null>(null)
   const onPaneContextMenu = useCallback((e: MouseEvent | React.MouseEvent) => {
     e.preventDefault()
+    if (mode !== 'dev') return
     const me = e as unknown as globalThis.MouseEvent
     setPaneMenu({ x: me.clientX, y: me.clientY })
-  }, [])
+  }, [mode])
 
   const nodeTypes = useMemo<NodeTypes>(() => ({ stage: StageNode as never }), [])
   const api = useMemo<NodeApi>(() => ({
     update, remove, runOne, completeReview, addNode, connect, say, upstreamOf, tradingDate,
   }), [update, remove, runOne, completeReview, addNode, connect, say, upstreamOf, tradingDate])
+  const verifyView = useMemo<VerifyView>(() => ({
+    dates: verify?.dates ?? [],
+    cells: verify?.cells ?? {},
+    running: verify?.running ?? false,
+    readOnly: mode === 'verify',
+  }), [verify, mode])
 
   return (
     <NodeApiContext.Provider value={api}>
-      <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', background: '#f7f9fc' }}>
-        <header className="platform-header"><div className="header-inner">
-          <button className="brand" onClick={goHome}>
-            <span className="brand-mark">📈</span>
-            <span><strong>验法</strong><small>交易系统经营平台</small></span>
-          </button>
-          <nav className="main-nav">
-            <button className="nav-item" onClick={goHome}>💬 AI 工作台</button>
-            <button className="nav-item active">📁 交易系统</button>
-            <button className="nav-item">👛 账户</button>
-          </nav>
-          <div className="header-actions"><span className="cv-avatar">你</span></div>
-        </div></header>
-        <div className="cv-subbar">
-          <button className="cv-back" onClick={goHome}>← 目录</button>
-          <b style={{ fontSize: 14 }}>首板接力</b>
-          <span className="cv-chip">FBBL · v3</span>
-          <span className="cv-chip warm">草稿有修改</span>
-          <span className="cv-tabs"><span>概览</span><span className="on">画布</span><span>运行记录</span><span>发布</span></span>
-          <span style={{ flex: 1 }} />
-          <button
-            className="cv-tool"
-            onClick={e => {
-              const r = (e.target as HTMLElement).getBoundingClientRect()
-              setPalettePos({ x: r.left, y: r.bottom + 6 })
-              setPaletteOpen(o => !o)
-            }}
-          >＋ 节点 ▾</button>
-          <button className="cv-tool" onClick={autoLayout}>⟲ 整理</button>
-          <select className="cv-inbar-select" style={{ height: 30 }} value={tradingDate} onChange={e => setTradingDate(e.target.value)} title="交易日：工具数据与上游引用的锚点">
-            <option>今天（11-08）</option><option>11-07</option><option>11-06</option><option>11-05</option>
-          </select>
-          <button className="cv-tool cv-run" onClick={runAll} disabled={running}>{running ? '⏳ 运行中…' : `▶ 整图运行 @ ${tradingDate.split('（')[0]}`}</button>
-        </div>
-
-        <div style={{ flex: 1, display: 'flex', minHeight: 0 }}>
-          <div style={{ flex: 1, minWidth: 0, position: 'relative' }}>
-            <ReactFlow
-              nodes={nodes} edges={edges} nodeTypes={nodeTypes}
-              onNodesChange={onNodesChange} onEdgesChange={onEdgesChange}
-              onConnect={c => setEdges(eds => addEdge({ ...c, markerEnd: { type: MarkerType.ArrowClosed } }, eds))}
-              onNodeClick={onNodeClick}
-              onPaneContextMenu={onPaneContextMenu}
-              onMoveStart={() => setPaneMenu(null)}
-              onPaneClick={() => { setPaneMenu(null); setPaletteOpen(false) }}
-              fitView fitViewOptions={{ padding: 0.18 }} minZoom={0.25} maxZoom={1.8}
-              proOptions={{ hideAttribution: true }}
-              defaultEdgeOptions={{ style: { stroke: '#9db3e8', strokeWidth: 1.6 } }}
-            >
-              <Background variant={BackgroundVariant.Dots} gap={22} size={1.4} color="#d5dde9" />
-              <Controls showInteractive={false} />
-              <MiniMap pannable zoomable style={{ borderRadius: 8 }} />
-            </ReactFlow>
-
-            {(paletteOpen && palettePos) && (
-              <div className="cv-palette" style={{ position: 'fixed', left: palettePos.x, top: palettePos.y, zIndex: 50, minWidth: 220 }}>
-                {TYPE_ITEMS.map(item => (
-                  <button key={item.kind} onClick={() => { addNode(item.kind, undefined, item.seed); setPaletteOpen(false) }}>
-                    <b>{item.label}</b>
-                    <small style={{ display: 'block', fontWeight: 400, color: '#8293a8', fontSize: 10.5, marginTop: 2 }}>{item.desc}</small>
-                  </button>
-                ))}
-              </div>
+      <VerifyContext.Provider value={verifyView}>
+        <div style={{ display: 'flex', flexDirection: 'column', height: '100vh', background: '#f7f9fc' }}>
+          <header className="platform-header"><div className="header-inner">
+            <button className="brand" onClick={goHome}>
+              <span className="brand-mark">📈</span>
+              <span><strong>验法</strong><small>交易系统经营平台</small></span>
+            </button>
+            <nav className="main-nav">
+              <button className="nav-item" onClick={goHome}>💬 AI 工作台</button>
+              <button className="nav-item active">📁 交易系统</button>
+              <button className="nav-item">👛 账户</button>
+            </nav>
+            <div className="header-actions"><span className="cv-avatar">你</span></div>
+          </div></header>
+          <div className="cv-subbar">
+            <button className="cv-back" onClick={goHome}>← 目录</button>
+            <b style={{ fontSize: 14 }}>首板接力</b>
+            <span className="cv-chip">FBBL · {published}</span>
+            {published === 'v3'
+              ? <span className="cv-chip warm">草稿有修改</span>
+              : <span className="cv-chip ok">已发布 {published} · 证据封存</span>}
+            <span className="cv-tabs"><span>概览</span><span className="on">画布</span><span>运行记录</span><span>发布</span></span>
+            <span className="cv-seg" role="group" aria-label="画布模式">
+              <button data-on={mode === 'dev'} onClick={() => switchMode('dev')}>✎ 开发</button>
+              <button data-on={mode === 'verify'} onClick={() => switchMode('verify')}>🔍 验证</button>
+            </span>
+            <span style={{ flex: 1 }} />
+            {mode === 'dev' ? (
+              <>
+                <button
+                  className="cv-tool"
+                  onClick={e => {
+                    const r = (e.target as HTMLElement).getBoundingClientRect()
+                    setPalettePos({ x: r.left, y: r.bottom + 6 })
+                    setPaletteOpen(o => !o)
+                  }}
+                >＋ 节点 ▾</button>
+                <button className="cv-tool" onClick={autoLayout}>⟲ 整理</button>
+                <button className="cv-tool cv-day" onClick={() => setRunOpen(true)}>▶ 运行</button>
+                <select className="cv-inbar-select" style={{ height: 30 }} value={tradingDate} onChange={e => setTradingDate(e.target.value)} title="交易日：工具数据与上游引用的锚点">
+                  <option>今天（11-12）</option><option>11-11</option><option>11-10</option><option>11-09</option>
+                </select>
+                <button className="cv-tool cv-run" onClick={runAll} disabled={running}>{running ? '⏳ 运行中…' : `▶ 整图运行 @ ${tradingDate.split('（')[0]}`}</button>
+              </>
+            ) : (
+              <>
+                <span className="cv-ab-pill"><b>A</b> 草稿 r8 <em>量比 ≥ 2.5</em></span>
+                <span className="cv-vs">vs</span>
+                <span className="cv-ab-pill b"><b>B</b> 发布版 v3 <em>量比 ≥ 2.2</em></span>
+                <select
+                  className="cv-inbar-select" style={{ height: 30 }} value={range} aria-label="验证范围"
+                  onChange={e => {
+                    const key = e.target.value as RangeKey
+                    setRange(key)
+                    if (verify?.verdict || verify?.running) void runVerify(key)
+                    else if (verify) setVerify({ ...verify, dates: RANGES[key].dates, cells: {} })
+                  }}
+                >
+                  {(Object.keys(RANGES) as RangeKey[]).map(key => <option key={key} value={key}>{RANGES[key].label}</option>)}
+                </select>
+                <button className="cv-tool cv-run" onClick={() => void runVerify()} disabled={Boolean(verify?.running)}>
+                  {verify?.running ? '⏳ 验证中…' : `▶ 开始验证 · ${RANGES[range].label}`}
+                </button>
+              </>
             )}
-
-            {paneMenu && (
-              <div className="cv-palette" style={{ position: 'fixed', left: paneMenu.x, top: paneMenu.y, zIndex: 40 }}>
-                {TYPE_ITEMS.map(item => (
-                  <button key={item.kind} onClick={() => { addNode(item.kind, undefined, item.seed); setPaneMenu(null) }}>
-                    <b>{item.label}</b>
-                    <small style={{ display: 'block', fontWeight: 400, color: '#8293a8', fontSize: 10.5 }}>{item.desc}</small>
-                  </button>
-                ))}
-              </div>
-            )}
-
-            {wsId && nodes.some(n => n.id === wsId) && (
-              <NodeWorkspace node={nodes.find(n => n.id === wsId)!} api={api} onClose={() => setWsId(null)} />
-            )}
-
-            <div className="cv-hint">
-              节点类型=产出保证：<b>📄文档 · 📊数据表 · 📋建议单（AI执行）· 👤人工（拍板）</b>｜@工具/@上游 引用｜选交易日可回溯｜单击管理 · 右键新建
-            </div>
           </div>
 
-          <div className="cv-ai">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <b>✦ AI 设计者</b>
-              <span style={{ flex: 1 }} />
-              <span style={{ fontSize: 10.5, color: '#8293a8' }}>常驻 · 看着整张画布</span>
+          <div style={{ flex: 1, display: 'flex', minHeight: 0 }}>
+            <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+              <div style={{ flex: 1, minHeight: 0, position: 'relative' }}>
+                <ReactFlow
+                  nodes={nodes} edges={edges} nodeTypes={nodeTypes}
+                  onNodesChange={onNodesChange} onEdgesChange={onEdgesChange}
+                  onConnect={c => setEdges(eds => addEdge({ ...c, markerEnd: { type: MarkerType.ArrowClosed } }, eds))}
+                  nodesConnectable={mode === 'dev'}
+                  onNodeClick={onNodeClick}
+                  onPaneContextMenu={onPaneContextMenu}
+                  onMoveStart={() => setPaneMenu(null)}
+                  onPaneClick={() => { setPaneMenu(null); setPaletteOpen(false) }}
+                  fitView fitViewOptions={{ padding: 0.18 }} minZoom={0.25} maxZoom={1.8}
+                  proOptions={{ hideAttribution: true }}
+                  defaultEdgeOptions={{ style: { stroke: '#9db3e8', strokeWidth: 1.6 } }}
+                >
+                  <Background variant={BackgroundVariant.Dots} gap={22} size={1.4} color="#d5dde9" />
+                  <Controls showInteractive={false} />
+                  <MiniMap pannable zoomable style={{ borderRadius: 8 }} />
+                </ReactFlow>
+
+                {(paletteOpen && palettePos) && (
+                  <div className="cv-palette" style={{ position: 'fixed', left: palettePos.x, top: palettePos.y, zIndex: 50, minWidth: 220 }}>
+                    {TYPE_ITEMS.map(item => (
+                      <button key={item.kind} onClick={() => { addNode(item.kind, undefined, item.seed); setPaletteOpen(false) }}>
+                        <b>{item.label}</b>
+                        <small style={{ display: 'block', fontWeight: 400, color: '#8293a8', fontSize: 10.5, marginTop: 2 }}>{item.desc}</small>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {paneMenu && (
+                  <div className="cv-palette" style={{ position: 'fixed', left: paneMenu.x, top: paneMenu.y, zIndex: 40 }}>
+                    {TYPE_ITEMS.map(item => (
+                      <button key={item.kind} onClick={() => { addNode(item.kind, undefined, item.seed); setPaneMenu(null) }}>
+                        <b>{item.label}</b>
+                        <small style={{ display: 'block', fontWeight: 400, color: '#8293a8', fontSize: 10.5 }}>{item.desc}</small>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {wsId && nodes.some(n => n.id === wsId) && (
+                  <NodeWorkspace node={nodes.find(n => n.id === wsId)!} api={api} mode={mode} onClose={() => setWsId(null)} />
+                )}
+
+                {mode === 'dev' && (
+                  <div className="cv-hint">
+                    节点类型=产出保证：<b>📄文档 · 📊数据表 · 📋建议单（AI执行）· 👤人工（拍板）</b>｜@工具/@上游 引用｜选交易日可回溯｜单击管理 · 右键新建
+                  </div>
+                )}
+              </div>
+
+              {mode === 'verify' && verify && (verify.running || verify.verdict) && (
+                <VerifyDrawer
+                  state={verify}
+                  range={range}
+                  expanded={verifyExpanded}
+                  nodeCount={nodes.length}
+                  published={published}
+                  onToggle={() => {
+                    setVerifyExpanded(value => !value)
+                    fitCanvas(60)
+                  }}
+                  onRangeChange={key => {
+                    setRange(key)
+                    if (verify.verdict) void runVerify(key)
+                  }}
+                  onRerun={() => void runVerify()}
+                  onClose={() => { setVerify(null); fitCanvas() }}
+                  onOpenDay={date => setDayDate(date)}
+                  onPublish={() => {
+                    if (published === 'v3') setPublishOpen(true)
+                    else say('sys', `${published} 已发布；如需再发新版，先在开发模式产生新的草稿修订。`)
+                  }}
+                  onSaveCase={saveCase}
+                />
+              )}
             </div>
-            <div style={{ flex: 1, overflowY: 'auto', marginTop: 8 }}>
-              {chat.map((m, i) => (
-                <div key={i} className={`cv-msg cv-msg-${m.role}`}>
-                  {m.text}
-                  {m.choices && (
-                    <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginTop: 5 }}>
-                      {m.choices.map(ch => <button key={ch} className="cv-choice" onClick={() => pickChoice(ch)}>{ch}</button>)}
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-            <div className="cv-inputbox">
-              <textarea
-                rows={2}
-                value={input}
-                placeholder="输入你的想法…（帮我搭一个尾盘选股系统 / @短线策略 量比改 2.5）"
-                onChange={e => setInput(e.target.value)}
-                onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }}
-              />
-              <div className="cv-inputbar">
-                <select className="cv-inbar-select" value={aimMode} onChange={e => setAimMode(e.target.value as AimMode)} title="权限模式">
-                  <option value="confirm">🛡 确认模式</option>
-                  <option value="full">⚡ 完全访问</option>
-                  <option value="auto">🚀 自主模式</option>
-                </select>
-                <select className="cv-inbar-select" value={model} onChange={e => setModel(e.target.value)} title="模型">
-                  <option>GLM-4.7</option><option>GLM-4.7-Air</option><option>GPT-5.3</option><option>Claude-Sonnet</option>
-                </select>
+
+            <div className="cv-ai">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <b>✦ AI 设计者</b>
                 <span style={{ flex: 1 }} />
-                <button className="cv-send" onClick={send}>➤</button>
+                <span style={{ fontSize: 10.5, color: '#8293a8' }}>{mode === 'dev' ? '常驻 · 看着整张画布' : '验证模式 · 只读回放'}</span>
               </div>
+              <div style={{ flex: 1, overflowY: 'auto', marginTop: 8 }}>
+                {chat.map((m, i) => (
+                  <div key={i} className={`cv-msg cv-msg-${m.role}`}>
+                    {m.text}
+                    {m.choices && (
+                      <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap', marginTop: 5 }}>
+                        {m.choices.map(ch => <button key={ch} className="cv-choice" onClick={() => pickChoice(ch)}>{ch}</button>)}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+              <div className="cv-inputbox">
+                <textarea
+                  rows={2}
+                  value={input}
+                  placeholder={mode === 'dev'
+                    ? '输入你的想法…（帮我搭一个尾盘选股系统 / @短线策略 量比改 2.5）'
+                    : '验证近5日 / 看逐日差异 / @短线策略 为什么更优'}
+                  onChange={e => setInput(e.target.value)}
+                  onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }}
+                />
+                <div className="cv-inputbar">
+                  <select className="cv-inbar-select" value={aimMode} onChange={e => setAimMode(e.target.value as AimMode)} title="权限模式">
+                    <option value="confirm">🛡 确认模式</option>
+                    <option value="full">⚡ 完全访问</option>
+                    <option value="auto">🚀 自主模式</option>
+                  </select>
+                  <select className="cv-inbar-select" value={model} onChange={e => setModel(e.target.value)} title="模型">
+                    <option>GLM-4.7</option><option>GLM-4.7-Air</option><option>GPT-5.3</option><option>Claude-Sonnet</option>
+                  </select>
+                  <span style={{ flex: 1 }} />
+                  <button className="cv-send" onClick={send}>➤</button>
+                </div>
+              </div>
+              <div style={{ fontSize: 10.5, color: '#566374', marginTop: 5 }}>
+                {mode === 'verify' ? '验证只读：重跑不改草稿、不写账户；结论可带进发布。' : MODE_DESC[aimMode]}
+              </div>
+              <div style={{ fontSize: 9.5, color: '#9aa7b8', marginTop: 3 }}>发布 / 资金操作：任何模式都锁人工确认</div>
             </div>
-            <div style={{ fontSize: 10.5, color: '#566374', marginTop: 5 }}>{MODE_DESC[aimMode]}</div>
-            <div style={{ fontSize: 9.5, color: '#9aa7b8', marginTop: 3 }}>发布 / 资金操作：任何模式都锁人工确认</div>
           </div>
+
+          {dayDate && <VerifyDayModal date={dayDate} onClose={() => setDayDate(null)} onSaveCase={saveCase} />}
+          {runOpen && <RunWorkspace onClose={() => setRunOpen(false)} />}
+          {publishOpen && verify?.verdict && (
+            <PublishModal
+              verdict={verify.verdict}
+              range={range}
+              sealed={verify.sealed}
+              onClose={() => setPublishOpen(false)}
+              onConfirm={publish}
+            />
+          )}
         </div>
-      </div>
+      </VerifyContext.Provider>
     </NodeApiContext.Provider>
   )
 }

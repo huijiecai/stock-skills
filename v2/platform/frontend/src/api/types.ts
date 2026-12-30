@@ -16,6 +16,20 @@ export interface SystemSummary {
   lockRevision?: number
 }
 
+export interface RevisionSummary {
+  id: string
+  revisionNo: number
+  changeSource: string
+  changeSummary: { note?: string; source?: string; [key: string]: unknown } | null
+  name: string
+  releasedVersion: number | null
+  createdAt: string
+}
+
+export interface RevisionDetail extends RevisionSummary {
+  content: SystemContent
+}
+
 export interface StageContent {
   stage_id: string
   code: string
@@ -24,6 +38,7 @@ export interface StageContent {
   description: string
   position: number
   strategy_text: string
+  permissions?: { buy: 'confirm' | 'auto'; sell: 'confirm' | 'auto' }
   outputs: { output_key: string; name: string; artifact_type: string }[]
   inputs: { input_key: string; source_stage_code: string; source_output_key: string; required: boolean }[]
   triggers: Record<string, unknown>[]
@@ -48,26 +63,6 @@ export interface Draft {
   revisionId: string
   revisionNo: number
   content: SystemContent
-}
-
-export interface RevisionSummary {
-  id: string
-  revisionNo: number
-  changeSource: string
-  changeSummary: Record<string, unknown>
-  name: string
-  releasedVersion: number | null
-  createdAt: string
-}
-
-export interface ReleaseSummary {
-  id: string
-  version: number
-  revisionId: string
-  revisionNo: number
-  releaseNotes: string
-  problemStatement: string
-  publishedAt: string
 }
 
 export interface StageOp {
@@ -99,15 +94,28 @@ export interface Message {
 }
 
 export interface ProposalPreview {
-  strategyChanges: { stageCode: string; before: string; after: string }[]
-  systemFields: Record<string, [unknown, unknown]>
+  kind?: 'patch' | 'createSystem' | 'deleteSystem'
+  strategyChanges?: { stageCode: string; stageName?: string; before: string; after: string }[]
+  permissionsChanges?: { stageCode: string; stageName?: string; before: Record<string, string>; after: Record<string, string> }[]
+  systemFields?: Record<string, [unknown, unknown]>
+  system?: {
+    name: string
+    code: string
+    description: string
+    objective: string
+    applicability: string
+  }
+  stages?: { code: string; name: string; strategyText: string }[]
+  stageChanges?: { added: { code: string; name: string }[]; removed: { code: string; name: string }[] }
 }
 
 export interface Proposal {
   id: string
   status: 'ready' | 'applied' | 'rejected' | 'conflict' | 'failed' | 'expired'
   summary: string
-  targetSystemId?: string
+  sourceMessageId?: string
+  actionType?: 'patch_system_draft' | 'create_system'
+  targetSystemId?: string | null
   baseRevisionId?: string
   preview: ProposalPreview
   lockRevision: number

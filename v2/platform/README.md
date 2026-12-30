@@ -85,7 +85,7 @@ platform/
 |---|---|---|
 | platform_postgres | **5433** | 新系统专用库 `platform`（PG16，docker compose 启动） |
 | 平台后端 API | **8601** | `uvicorn app.api.main:create_app --factory` |
-| 平台前端 | **5174** | `frontend/`，`npm run dev` |
+| 平台前端 | **5174** | `frontend/`，`npm run dev`；请访问 `http://127.0.0.1:5174`（本机 v1/web 占用 `[::1]:5174` 时，`localhost` 会进错应用） |
 | V1（[`../../v1/`](../../v1/README.md)） | 8501 / PG 5432 | **已冻结**：保持可跑、不再开发、数据库零接触 |
 | 产品原型 | 5173+ | `../prototypes/trading-system-platform/` |
 

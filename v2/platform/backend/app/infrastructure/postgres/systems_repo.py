@@ -5,6 +5,7 @@ import uuid
 
 from psycopg.errors import UniqueViolation
 from psycopg.rows import dict_row
+from psycopg.types.json import Json
 
 from app.domain.common.errors import ValidationFailed
 from app.domain.systems.content import content_hash
@@ -13,7 +14,7 @@ from app.domain.systems.errors import StageCodeTaken, SystemCodeTaken
 
 class SystemsRepository:
     # ── 创建系统（含初始修订与草稿，同一事务内完成）────────────────────────
-    def create_system(self, conn, *, user_id: str, content: dict, summary: dict) -> dict:
+    def create_system(self, conn, *, user_id: str, content: dict, summary: dict, change_source: str = 'create') -> dict:
         try:
             system = conn.execute(
                 "INSERT INTO trading_systems (user_id) VALUES (%s) RETURNING *",
@@ -30,10 +31,10 @@ class SystemsRepository:
         conn.execute(
             "UPDATE trading_systems SET current_code_id = %s WHERE id = %s", (reg["id"], sid)
         )
-        revision = self._insert_revision_row(
-            conn, user_id=user_id, system_id=sid, system_code_id=reg["id"],
-            content=content, parent_id=None, restored_from_id=None, base_release_id=None,
-            change_source="create", summary=summary, created_by=user_id,
+        revision = self.insert_revision(
+            conn, user_id=user_id, system_id=sid, content=content,
+            parent_id=None, restored_from_id=None, base_release_id=None,
+            change_source=change_source, summary=summary, created_by=user_id,
         )
         conn.execute(
             "INSERT INTO system_drafts (user_id, system_id, current_revision_id) "
@@ -279,6 +280,7 @@ class SystemsRepository:
                 "name": s["name"], "icon_key": s["icon_key"],
                 "description": s["description"], "position": s["position"],
                 "strategy_text": s["strategy_text"],
+                "permissions": s.get("tool_permission_policy") or {"buy": "confirm", "sell": "confirm"},
                 "outputs": stage_outputs,
                 "inputs": stage_inputs,
                 "triggers": [
@@ -333,10 +335,12 @@ class SystemsRepository:
             code_by_sid[str(stage_id)] = s["code"]
             conn.execute(
                 "INSERT INTO revision_stages (user_id, system_revision_id, stage_id, "
-                " stage_code_id, name, icon_key, description, position, strategy_text) "
-                "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+                " stage_code_id, name, icon_key, description, position, strategy_text, "
+                " tool_permission_policy) "
+                "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
                 (user_id, rid, stage_id, stage_code_id, s["name"], s["icon_key"],
-                 s["description"], s["position"], s["strategy_text"]),
+                 s["description"], s["position"], s["strategy_text"],
+                 Json(s.get("permissions") or {"buy": "confirm", "sell": "confirm"})),
             )
             for o in s["outputs"]:
                 out_id = self._ensure_output(

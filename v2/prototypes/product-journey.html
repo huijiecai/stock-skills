@@ -1,0 +1,1351 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>验法 · 交易系统全流程交互设计 v0.1</title>
+<style>
+  :root {
+    --blue: #2457d6; --blue-soft: #eaf0ff;
+    --purple: #6d3fc0; --purple-soft: #f1ebfd;
+    --teal: #0e8f86; --teal-soft: #e8f7f5;
+    --green: #12805c; --green-soft: #e9f7f0;
+    --red: #c43d35; --red-soft: #fdeeed;
+    --orange: #c2701d; --orange-soft: #fff4e3;
+    --ink: #172333; --muted: #566374; --soft: #8293a8; --faint: #9aa7b8;
+    --line: #e2e7ef; --line-strong: #cbd3df; --bg: #f4f6fa; --white: #fff;
+    --mono: 'DM Mono', ui-monospace, SFMono-Regular, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg); color: var(--ink);
+    font: 13px/1.65 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--blue); text-decoration: none; }
+  .mono { font-family: var(--mono); }
+
+  .doc-head { max-width: 1240px; margin: 0 auto; padding: 46px 26px 22px; }
+  .eyebrow { font-size: 10px; font-weight: 800; letter-spacing: .1em; color: var(--blue); }
+  .doc-head h1 { margin-top: 8px; font-size: 31px; line-height: 1.25; letter-spacing: -.8px; }
+  .doc-head .lead { margin-top: 10px; max-width: 780px; color: var(--muted); font-size: 13.5px; }
+  .doc-meta { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 16px; }
+  .pill { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px; border-radius: 99px; font-size: 10.5px; font-weight: 700; background: #fff; border: 1px solid var(--line); color: var(--muted); }
+  .pill.blue { color: var(--blue); background: var(--blue-soft); border-color: #d5e1fb; }
+  .pill.purple { color: var(--purple); background: var(--purple-soft); border-color: #e4d8fb; }
+
+  .journey { position: sticky; top: 0; z-index: 20; background: rgba(255,255,255,.94); backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); }
+  .journey-inner { max-width: 1240px; margin: 0 auto; display: flex; gap: 3px; overflow-x: auto; padding: 9px 20px; scrollbar-width: none; }
+  .journey-inner::-webkit-scrollbar { display: none; }
+  .journey a { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 10px; border-radius: 8px; color: var(--muted); font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+  .journey a:hover { background: #f0f3f8; color: var(--blue); }
+  .journey a b { font-family: var(--mono); font-size: 9px; color: var(--soft); }
+  .journey a.on { background: var(--ink); color: #fff; }
+  .journey a.on b { color: #9fb4d8; }
+
+  main { max-width: 1240px; margin: 0 auto; padding: 26px 24px 90px; }
+  section.block { margin-bottom: 38px; scroll-margin-top: 64px; }
+  .step-head { display: flex; align-items: flex-start; gap: 12px; margin-bottom: 12px; }
+  .step-no { flex: 0 0 auto; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: var(--ink); color: #fff; font-family: var(--mono); font-size: 13px; font-weight: 800; }
+  .step-head h2 { font-size: 20px; letter-spacing: -.3px; }
+  .step-head p { margin-top: 2px; color: var(--muted); font-size: 12px; }
+  .ai-badge { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 7px; background: var(--purple-soft); color: var(--purple); font-size: 10.5px; font-weight: 800; white-space: nowrap; }
+  .ai-badge.blue { background: var(--blue-soft); color: var(--blue); }
+  .ai-badge.green { background: var(--green-soft); color: var(--green); }
+
+  .frame { background: #fff; border: 1px solid var(--line); border-radius: 13px; overflow: hidden; box-shadow: 0 12px 34px rgba(16,24,40,.07); }
+  .frame-bar { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 13px; background: #fbfcfe; border-bottom: 1px solid var(--line); font-size: 10.5px; color: var(--soft); }
+  .dots { display: flex; gap: 4px; }
+  .dots i { width: 7px; height: 7px; border-radius: 50%; background: #d6deea; }
+  .frame-bar b { color: var(--muted); font-size: 10.5px; }
+  .frame-bar .right { margin-left: auto; display: flex; gap: 6px; align-items: center; }
+  .frame-body { padding: 13px; }
+
+  .wf { display: grid; gap: 10px; }
+  .wf-row { display: flex; align-items: center; gap: 8px; }
+  .wf-between { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .wf-muted { color: var(--soft); font-size: 10.5px; }
+  .wf-small { font-size: 10.5px; color: var(--muted); }
+  .wf-card { border: 1px solid var(--line); border-radius: 9px; padding: 10px 12px; background: #fff; }
+  .wf-card.soft { background: #fbfcfe; }
+  .wf-chip { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 5px; background: #f0f3f8; color: var(--muted); font-size: 9.5px; font-weight: 700; white-space: nowrap; }
+  .wf-chip.blue { background: var(--blue-soft); color: var(--blue); }
+  .wf-chip.purple { background: var(--purple-soft); color: var(--purple); }
+  .wf-chip.green { background: var(--green-soft); color: var(--green); }
+  .wf-chip.red { background: var(--red-soft); color: var(--red); }
+  .wf-chip.orange { background: var(--orange-soft); color: var(--orange); }
+  .wf-btn { display: inline-flex; align-items: center; justify-content: center; height: 26px; padding: 0 10px; border-radius: 6px; background: var(--blue); color: #fff; font-size: 10.5px; font-weight: 700; }
+  .wf-btn.ghost { background: #fff; color: var(--muted); border: 1px solid var(--line-strong); }
+  .wf-btn.dark { background: var(--ink); }
+  .wf-btn.purple { background: var(--purple); }
+  .wf-btn.red { background: var(--red); }
+  .wf-check { font-size: 10.5px; color: var(--muted); }
+  .wf-title { font-size: 12px; font-weight: 800; }
+  .wf-hr { height: 1px; background: var(--line); }
+  .wf-input { height: 30px; border: 1px solid var(--line-strong); border-radius: 7px; display: flex; align-items: center; padding: 0 10px; color: var(--faint); font-size: 10.5px; background: #fff; }
+  .wf-avatar { display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--blue-soft); color: var(--blue); font-size: 10px; font-weight: 800; }
+
+  .notes { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 10px; }
+  .note { background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 11px 13px; }
+  .note h4 { font-size: 10px; letter-spacing: .06em; color: var(--blue); text-transform: uppercase; }
+  .note h4.purple { color: var(--purple); }
+  .note h4.green { color: var(--green); }
+  .note ul { margin: 6px 0 0 15px; color: var(--muted); font-size: 11.5px; }
+  .note li { margin: 2px 0; }
+  .note p { margin-top: 5px; color: var(--muted); font-size: 11.5px; }
+
+  .arrow-down { display: grid; place-items: center; height: 26px; color: var(--line-strong); font-size: 16px; }
+
+  .tbl { width: 100%; border-collapse: collapse; font-size: 10.5px; }
+  .tbl th { text-align: left; padding: 5px 7px; color: var(--soft); font-weight: 700; border-bottom: 1px solid var(--line); font-size: 9.5px; }
+  .tbl td { padding: 5px 7px; border-bottom: 1px solid #f2f4f8; color: var(--muted); }
+  .tbl tr:last-child td { border-bottom: 0; }
+  .tbl .num { font-family: var(--mono); text-align: right; }
+  .tbl .c { text-align: center; }
+  .tbl.cap td { padding: 4px 7px; }
+  .tbl.cap .yes { color: var(--green); font-weight: 800; }
+  .tbl.cap .prop { color: var(--orange); font-weight: 700; }
+  .tbl.cap .no { color: #b7c2d2; }
+  .tbl.cap .ask { color: var(--orange); font-weight: 700; }
+  .up { color: var(--red); }
+  .down { color: var(--green); }
+
+  .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
+  .metric { padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fbfcfe; }
+  .metric span { display: block; font-size: 9px; color: var(--faint); }
+  .metric b { display: block; margin-top: 1px; font-family: var(--mono); font-size: 15px; }
+  .metric em { font-style: normal; font-size: 9px; color: var(--soft); }
+
+  .split { display: grid; grid-template-columns: 1.35fr 1fr; gap: 10px; }
+  .split-3 { display: grid; grid-template-columns: 280px 1fr 300px; gap: 10px; }
+
+  .ai-msg { padding: 7px 9px; border-radius: 7px; background: var(--blue-soft); color: var(--ink); font-size: 10.5px; line-height: 1.55; }
+  .user-msg { padding: 7px 9px; border-radius: 7px; background: #fff; border: 1px solid var(--line); font-size: 10.5px; line-height: 1.55; }
+  .proposal { border: 1px solid #e4d8fb; border-radius: 8px; background: #fbf9ff; padding: 8px 10px; }
+  .proposal b { color: var(--purple); font-size: 10px; }
+  .proposal p { margin-top: 3px; font-size: 10.5px; color: var(--muted); }
+
+  .curve { width: 100%; height: 110px; display: block; }
+  .curve-label { display: flex; justify-content: space-between; font-size: 9px; color: var(--faint); margin-top: 2px; }
+
+  .verdict { display: flex; gap: 10px; align-items: flex-start; padding: 11px 13px; border: 1px solid #d5e1fb; border-radius: 9px; background: #f5f8ff; }
+  .verdict .icon { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 7px; background: var(--blue); color: #fff; font-size: 12px; font-weight: 800; }
+  .verdict b { font-size: 11.5px; }
+  .verdict p { margin-top: 2px; font-size: 10.5px; color: var(--muted); }
+
+  .stage-card { border: 1px solid var(--line); border-top: 3px solid var(--blue); border-radius: 9px; padding: 8px 10px; background: #fff; }
+  .stage-card.teal { border-top-color: var(--teal); }
+  .stage-card.orange { border-top-color: var(--orange); }
+  .stage-card h5 { font-size: 11px; }
+  .stage-card p { margin-top: 2px; font-size: 9.5px; color: var(--soft); }
+  .stage-card .tags { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 6px; }
+
+  .flowrow { display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; gap: 7px; align-items: center; }
+  .flowrow .arrow { color: var(--line-strong); font-size: 15px; }
+
+  .side-ai { border-left: 1px solid var(--line); padding-left: 10px; display: grid; gap: 7px; align-content: start; }
+  .side-ai .head { display: flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 800; }
+
+  .day-grid { display: grid; grid-template-columns: 230px 1fr 240px; gap: 0; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+  .day-col { padding: 9px 10px; background: #fff; }
+  .day-col + .day-col { border-left: 1px solid var(--line); }
+  .day-col h6 { font-size: 9.5px; color: var(--soft); font-weight: 700; }
+  .day-feed { display: grid; gap: 5px; margin-top: 6px; }
+  .day-entry { border: 1px solid var(--line); border-left: 3px solid var(--line-strong); border-radius: 6px; padding: 6px 8px; font-size: 9.5px; }
+  .day-entry.buy { border-left-color: var(--red); }
+  .day-entry.sell { border-left-color: var(--green); }
+  .day-entry b { font-size: 10px; }
+  .day-entry p { color: var(--soft); margin-top: 1px; }
+  .day-timeline { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 0 4px; }
+  .day-timeline .track { position: relative; flex: 1; height: 2px; background: var(--line); }
+  .day-timeline .track i { position: absolute; top: -4px; width: 9px; height: 9px; border-radius: 50%; background: #fff; border: 2px solid var(--line-strong); transform: translateX(-50%); }
+  .day-timeline .track i.on { background: var(--blue); border-color: var(--blue); }
+
+  .side-note { border-left: 3px solid var(--purple); background: #fbf9ff; padding: 8px 10px; border-radius: 0 7px 7px 0; font-size: 10.5px; color: var(--muted); }
+
+  .checklist { display: grid; gap: 5px; }
+  .check { display: flex; gap: 7px; align-items: flex-start; font-size: 10.5px; color: var(--muted); }
+  .check .box { flex: 0 0 auto; display: grid; place-items: center; width: 15px; height: 15px; border-radius: 4px; background: var(--green-soft); color: var(--green); font-size: 8px; font-weight: 800; margin-top: 1px; }
+  .check .box.warn { background: var(--orange-soft); color: var(--orange); }
+
+  .footer-note { max-width: 1240px; margin: 0 auto; padding: 0 24px 60px; color: var(--soft); font-size: 11px; }
+  .footer-note b { color: var(--muted); }
+
+  .shell { display: grid; grid-template-columns: minmax(0, 1fr) 420px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .shell-canvas { position: relative; min-height: 300px; padding: 24px 20px; background: radial-gradient(#dde4ee 1px, transparent 1px) 0 0/16px 16px; display: grid; place-items: center; align-content: center; gap: 10px; }
+  .shell-ai { border-left: 1px solid var(--line); padding: 11px 12px; background: #fbfcfe; display: grid; gap: 7px; align-content: start; }
+  .ghost-node { width: min(300px, 92%); border: 1.5px dashed #b8c6df; border-radius: 10px; background: rgba(255,255,255,.9); padding: 11px 13px; }
+  .entry-row { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+  .state-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; }
+  .state-card { border: 1px solid var(--line); border-radius: 9px; background: #fff; padding: 9px 10px; }
+  .state-card b { display: block; font-size: 11px; margin-top: 6px; }
+  .state-card p { font-size: 10px; color: var(--muted); margin-top: 2px; line-height: 1.5; }
+  .state-card .mini { display: flex; align-items: center; gap: 4px; height: 44px; border-radius: 6px; background: #f7f9fc; padding: 0 8px; }
+  .state-card .mini i { display: block; width: 26%; height: 14px; border-radius: 3px; background: #dbe3ef; }
+  .state-card .mini i:nth-child(2) { background: #c7d5ee; }
+  .state-card .mini i:nth-child(3) { background: #b8c9e8; }
+  .state-card .mini.rail { justify-content: flex-end; gap: 3px; }
+  .state-card .mini.rail i:first-child { width: 76%; height: 30px; }
+  .state-card .mini.rail i:last-child { width: 7px; height: 30px; background: var(--blue); }
+  .tpl-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-top: 7px; }
+  .tpl { border: 1px solid var(--line); border-radius: 7px; padding: 7px 9px; background: #fff; }
+  .timeline { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; margin-top: 12px; }
+  .tl-step { display: flex; align-items: center; gap: 6px; padding: 6px 9px; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+  .tl-step b { font-family: var(--mono); font-size: 9px; color: var(--blue); }
+  .tl-step span { font-size: 10.5px; color: var(--ink); }
+  .tl-arrow { color: var(--line-strong); font-size: 12px; }
+  .ghost-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: 100%; }
+  .ghost-stage { border: 1.5px dashed #b8c6df; border-radius: 9px; background: rgba(255,255,255,.88); padding: 9px 10px; }
+  .ghost-stage h5 { font-size: 11px; }
+  .ghost-stage p { font-size: 9.5px; color: var(--soft); margin-top: 2px; }
+  .ghost-stage .tags { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 5px; }
+  .viewtoggle { display: inline-flex; border: 1px solid var(--line-strong); border-radius: 7px; overflow: hidden; margin-right: 4px; }
+  .viewtoggle span { padding: 3px 8px; font-size: 9.5px; font-weight: 700; color: var(--muted); background: #fff; }
+  .viewtoggle span.on { background: var(--ink); color: #fff; }
+  .vtimeline { display: grid; gap: 8px; width: 100%; }
+  .vstep { display: grid; grid-template-columns: 60px minmax(0, 1fr); gap: 10px; border: 1px solid var(--line); border-radius: 10px; background: #fff; padding: 10px 12px; }
+  .vstep.loop { border-left: 3px solid var(--teal); }
+  .vtime { font-family: var(--mono); font-size: 9.5px; color: var(--muted); padding-top: 2px; }
+  .vstep h5 { font-size: 12px; }
+  .vfields { display: grid; grid-template-columns: repeat(2, 1fr); gap: 3px 10px; margin-top: 6px; }
+  .vfields span { font-size: 9.5px; color: var(--muted); }
+  .vfields b { color: var(--ink); font-weight: 600; }
+  .vrules { margin-top: 7px; padding: 7px 9px; border-radius: 7px; background: #f7f9fc; display: grid; gap: 3px; }
+  .vrules div { font-size: 9.5px; color: var(--muted); }
+  .vrules b { color: var(--ink); }
+  .graphflow { display: flex; align-items: center; gap: 6px; width: 100%; }
+  .graphflow .stage-card { flex: 1; }
+  .graphflow .arrow { color: var(--line-strong); font-size: 15px; }
+  .tpl b { display: block; font-size: 10.5px; }
+  .tpl span { display: block; font-size: 9.5px; color: var(--soft); margin-top: 1px; }
+
+  .inspector { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 10px; }
+  .inspector-canvas { border: 1px dashed var(--line-strong); border-radius: 10px; background: radial-gradient(#dde4ee 1px, transparent 1px) 0 0/16px 16px; padding: 14px; display: grid; gap: 5px; align-content: start; }
+  .g-row { display: flex; align-items: center; gap: 6px; justify-content: center; flex-wrap: wrap; }
+  .g-node { border: 1px solid var(--line); border-radius: 8px; background: #fff; padding: 7px 9px; min-width: 96px; text-align: center; font-size: 10px; font-weight: 700; }
+  .g-node small { display: block; color: var(--soft); font-size: 8.5px; font-weight: 400; margin-top: 1px; }
+  .g-data { border: 1.5px dashed #b8c6df; border-radius: 7px; background: rgba(255,255,255,.9); padding: 4px 7px; font-size: 9px; color: var(--muted); }
+  .g-gate { border: 1.5px solid var(--orange); border-radius: 999px; background: var(--orange-soft); color: var(--orange); padding: 4px 9px; font-size: 9px; font-weight: 800; white-space: nowrap; }
+  .g-arrow { color: var(--line-strong); font-size: 13px; display: flex; flex-direction: column; align-items: center; }
+  .g-arrow span { font-size: 8px; color: var(--soft); }
+
+  .run-console { display: grid; grid-template-columns: 220px minmax(0, 1fr) 250px; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+  .run-rail { border-right: 1px solid var(--line); padding: 9px 10px; background: #fff; }
+  .run-main { padding: 9px 10px; background: #fbfcfe; }
+  .run-account { border-left: 1px solid var(--line); padding: 9px 10px; background: #fff; }
+  .run-rail h6, .run-main h6, .run-account h6 { font-size: 9px; color: var(--soft); font-weight: 700; margin-bottom: 5px; }
+  .rstep { display: flex; gap: 6px; align-items: flex-start; padding: 5px 0; font-size: 9.5px; }
+  .rstep.child { padding-left: 14px; }
+  .rstep b { font-weight: 600; }
+  .rstep small { display: block; color: var(--soft); font-size: 8.5px; }
+  .rstep.on b { color: var(--blue); }
+  .rdot { width: 7px; height: 7px; border-radius: 50%; background: #cbd3df; margin-top: 3px; flex: 0 0 auto; }
+  .rdot.ok { background: var(--green); }
+  .rdot.now { background: var(--blue); box-shadow: 0 0 0 3px rgba(36,87,214,.15); }
+  .decision { border: 1px solid var(--line); border-radius: 8px; background: #fff; padding: 9px 10px; }
+  .decision h5 { font-size: 11px; }
+  .dblock { margin-top: 6px; }
+  .dblock b { display: block; font-size: 9px; color: var(--soft); }
+  .dblock p { font-size: 9.5px; color: var(--muted); line-height: 1.5; }
+  .run-account .mono { font-family: var(--mono); }
+
+  .fsec { padding: 9px 0; border-bottom: 1px solid var(--line); }
+  .fsec:last-child { border-bottom: 0; }
+  .fsec-label { font-size: 10px; font-weight: 800; margin-bottom: 5px; }
+  .wf-box { display: inline-grid; place-items: center; width: 13px; height: 13px; border-radius: 3px; background: var(--blue); color: #fff; font-size: 8px; font-weight: 800; margin-right: 5px; vertical-align: -2px; }
+  .wf-box.off { background: #fff; border: 1px solid var(--line-strong); color: transparent; }
+  .wf-radio { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 1px solid var(--line-strong); margin-right: 5px; vertical-align: -1px; }
+  .wf-radio.on { border: 3px solid var(--blue); }
+
+  .modal-demo { border: 1px solid var(--line); border-radius: 12px; background: linear-gradient(135deg, #eef2f9, #f7f9fc); padding: 26px 18px; display: grid; place-items: center; }
+  .run-sheet { width: min(720px, 100%); border: 1px solid var(--line); border-radius: 14px; background: #fff; box-shadow: 0 24px 70px rgba(16, 24, 40, .22); overflow: hidden; }
+  .sheet-head { display: flex; align-items: flex-start; gap: 8px; padding: 16px 20px 10px; }
+  .sheet-head h3 { font-size: 18px; letter-spacing: -.3px; }
+  .sheet-head p { font-size: 10.5px; color: var(--soft); margin-top: 1px; }
+  .sheet-body { padding: 6px 20px 16px; display: grid; gap: 14px; }
+  .field { display: grid; gap: 6px; }
+  .field-label { font-size: 10px; font-weight: 800; color: var(--muted); }
+  .seg { display: inline-flex; padding: 2px; border: 1px solid var(--line); border-radius: 8px; background: #f5f7fa; width: fit-content; }
+  .seg span { padding: 4px 9px; border-radius: 6px; font-size: 10px; color: var(--muted); white-space: nowrap; }
+  .seg span.on { background: #fff; color: var(--ink); box-shadow: 0 1px 3px rgba(16,24,40,.12); font-weight: 600; }
+  .step-select { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .step-row { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid #f2f4f8; }
+  .step-row:last-child { border-bottom: 0; }
+  .step-row.on { background: #f5f8ff; box-shadow: inset 3px 0 0 var(--blue); }
+  .checkbox { flex: 0 0 auto; width: 15px; height: 15px; border-radius: 4px; border: 1px solid var(--line-strong); display: grid; place-items: center; font-size: 9px; font-weight: 800; color: transparent; background: #fff; }
+  .checkbox.on { background: var(--blue); border-color: var(--blue); color: #fff; }
+  .step-copy b { display: block; font-size: 11px; font-weight: 700; }
+  .step-copy small { display: block; font-size: 9px; color: var(--soft); }
+  .inline-seg { margin-left: auto; }
+  .note-warn { font-size: 9.5px; color: var(--orange); margin-top: 2px; }
+  .sheet-foot { display: flex; align-items: center; gap: 8px; padding: 10px 20px; background: #fbfcfe; border-top: 1px solid var(--line); }
+  .summary { font-size: 10px; color: var(--muted); }
+  .summary b { color: var(--ink); }
+
+  @media (max-width: 1100px) {
+    .shell { grid-template-columns: 1fr; }
+    .shell-ai { border-left: 0; border-top: 1px solid var(--line); }
+    .state-grid { grid-template-columns: repeat(2, 1fr); }
+    .ghost-row { grid-template-columns: 1fr; }
+    .graphflow { flex-wrap: wrap; }
+    .graphflow .stage-card { flex: 1 1 100%; }
+    .inspector { grid-template-columns: 1fr; }
+    .run-console { grid-template-columns: 1fr; }
+    .run-rail, .run-account { border: 0; border-bottom: 1px solid var(--line); }
+    .vfields { grid-template-columns: 1fr; }
+  }
+
+  @media (max-width: 1100px) {
+    .split, .split-3, .day-grid { grid-template-columns: 1fr; }
+    .notes { grid-template-columns: 1fr; }
+    .metrics { grid-template-columns: repeat(2, 1fr); }
+    .flowrow { grid-template-columns: 1fr; }
+    .flowrow .arrow { transform: rotate(90deg); text-align: center; }
+  }
+</style>
+</head>
+<body>
+
+<header class="doc-head">
+  <div class="eyebrow">PRODUCT INTERACTION SPEC · V0.1</div>
+  <h1>从「我有一个短线方法」<br>到「真实账户每天跑」</h1>
+  <p class="lead">
+    以一个做首板接力的短线交易者为原型：他脑子里有一套方法，但说不清、回测靠感觉、改一个条件不知道有没有用。
+    这份文档把「创建即定义 → 单日 → 一月 → 对比 → 改进 → 发布 → 模拟盘 → 实盘」八个界面连成一条可走的路，并标出 AI 在每一步介入的方式。
+  </p>
+  <div class="doc-meta">
+    <span class="pill blue">主线人物：李四 · 首板接力</span>
+    <span class="pill">8 个关键界面</span>
+    <span class="pill purple">AI 全程可介入</span>
+    <span class="pill">实盘前必须人工确认</span>
+  </div>
+</header>
+
+<nav class="journey" id="journey">
+  <div class="journey-inner">
+    <a href="#p0" class="on"><b>00</b> 原则</a>
+    <a href="#p1"><b>01</b> 创建即定义</a>
+    <a href="#p3"><b>02</b> 运行控制台</a>
+    <a href="#p4"><b>03</b> 区间运行</a>
+    <a href="#p5"><b>04</b> 对比实验</a>
+    <a href="#p6"><b>05</b> 改进</a>
+    <a href="#p7"><b>06</b> 发布</a>
+    <a href="#p8"><b>07</b> 模拟盘</a>
+    <a href="#p9"><b>08</b> 实盘</a>
+    <a href="#p10"><b>09</b> AI 与对象</a>
+  </div>
+</nav>
+
+<main>
+<!-- ===================== 00 原则 ===================== -->
+<section class="block" id="p0">
+  <div class="step-head">
+    <span class="step-no">00</span>
+    <div>
+      <h2>先定三条原则，再谈界面</h2>
+      <p>整套交互只服务一件事：让「我的方法有没有变好」这件事变得可信、可看、可改。</p>
+    </div>
+    <span class="ai-badge blue">产品原则</span>
+  </div>
+
+  <div class="notes" style="margin-top:0">
+    <div class="note">
+      <h4>一个系统，三个界面</h4>
+      <p><b>定义</b>（时间线）看方法，结构图按需检查；<b>执行</b>（驾驶舱）看一天怎么跑；<b>验证</b>（账户与对比）看改得对不对。三处共享同一套对象，不复制数据。</p>
+    </div>
+    <div class="note">
+      <h4 class="purple">AI 是副驾驶，不是司机</h4>
+      <p>AI 可以访谈、起草、改稿、跑模拟、做归因；<b>发布和真实资金永远要人点头</b>。AI 的每个动作都留下 diff 和证据。</p>
+    </div>
+    <div class="note">
+      <h4 class="green">证据优先，渐进保真</h4>
+      <p>先 1 天、再 5 天、再 20 天；先日级、再分钟级。每次对比都是同输入、同初始账户、可复现，不用「感觉」代替证据。</p>
+    </div>
+  </div>
+
+  <div class="frame" style="margin-top:12px">
+    <div class="frame-bar"><span class="dots"><i></i><i></i><i></i></span><b>李四的完整旅程</b><span class="right">从「说不清」到「每天跑」</span></div>
+    <div class="frame-body">
+      <div style="display:grid;grid-template-columns:repeat(8,1fr);gap:6px;align-items:stretch">
+        <div class="wf-card soft" style="padding:8px"><span class="wf-chip purple">01</span><div class="wf-title" style="margin-top:5px">创建即定义</div><div class="wf-muted">时间线 + AI · 结构按需</div></div>
+        <div class="wf-card soft" style="padding:8px"><span class="wf-chip blue">02</span><div class="wf-title" style="margin-top:5px">运行</div><div class="wf-muted">一键运行 + 控制台</div></div>
+        <div class="wf-card soft" style="padding:8px"><span class="wf-chip blue">03</span><div class="wf-title" style="margin-top:5px">区间</div><div class="wf-muted">按天折叠的账户</div></div>
+        <div class="wf-card soft" style="padding:8px"><span class="wf-chip purple">04</span><div class="wf-title" style="margin-top:5px">对比</div><div class="wf-muted">同一控制台并排</div></div>
+        <div class="wf-card soft" style="padding:8px"><span class="wf-chip orange">05</span><div class="wf-title" style="margin-top:5px">改进</div><div class="wf-muted">AI 提案，改规则</div></div>
+        <div class="wf-card soft" style="padding:8px"><span class="wf-chip green">06</span><div class="wf-title" style="margin-top:5px">发布</div><div class="wf-muted">证据齐全才发 v4</div></div>
+        <div class="wf-card soft" style="padding:8px"><span class="wf-chip green">07</span><div class="wf-title" style="margin-top:5px">模拟盘</div><div class="wf-muted">前向跑，验证稳定性</div></div>
+        <div class="wf-card soft" style="padding:8px"><span class="wf-chip red">08</span><div class="wf-title" style="margin-top:5px">实盘</div><div class="wf-muted">半自动，人工确认</div></div>
+      </div>
+      <div style="display:flex;justify-content:space-between;margin-top:10px;font-size:10px;color:var(--faint)">
+        <span>第一次价值：15 分钟内看到可运行的方法结构</span>
+        <span>循环：对比 → 改 → 再对比（每轮 1–2 天）</span>
+        <span>上真钱：模拟盘稳定后再开</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== 01 创建即定义 ===================== -->
+<section class="block" id="p1">
+  <div class="step-head">
+    <span class="step-no">01</span>
+    <div>
+      <h2>创建即定义：先搭一天，再看结构</h2>
+      <p>默认用时间线搭你的方法；依赖用 <b>@</b> 声明。结构图按需打开，只读检查，不在创建主线上。</p>
+    </div>
+    <span class="ai-badge">AI 主导 · 可接管</span>
+  </div>
+
+  <div class="frame">
+    <div class="frame-bar"><span class="dots"><i></i><i></i><i></i></span><b>系统工作区 · 首板接力 · FBBL · 草案 r0</b><span class="right"><span class="wf-btn ghost">查看结构</span><span class="wf-chip purple">草案 r0</span><span class="wf-btn ghost">模拟</span><span class="wf-btn">发布</span></span></div>
+    <div class="frame-body">
+      <div class="shell" style="grid-template-columns:minmax(0,1fr) 400px">
+        <div class="shell-canvas" style="align-content:start;justify-items:stretch;padding:14px 16px">
+          <div class="wf-between" style="width:100%">
+            <span class="wf-chip purple">时间线 · 例：李四的 3 个步骤</span>
+            <span class="wf-muted" style="font-size:9px">结构图按需打开</span>
+          </div>
+          <p class="wf-muted" style="margin:2px 0 0;font-size:9px">平台不固定三段：1 步、2 步、5 步都行，名字和触发由你的方法决定。第一列是触发，不一定是时间。</p>
+          <div class="vtimeline">
+            <div class="vstep">
+              <div class="vtime">08:30</div>
+              <div>
+                <div class="wf-between"><h5>盘前定方向</h5><span class="wf-chip">一次</span></div>
+                <div class="vfields">
+                  <span>看 <b>隔夜消息 + 昨日涨停梯队</b></span>
+                  <span>判 <b>今天做哪个板块 / 梯队</b></span>
+                  <span>出 <b>盘前文档</b></span>
+                  <span>人 <b>不需要确认</b></span>
+                </div>
+              </div>
+            </div>
+            <div class="vstep loop">
+              <div class="vtime">09:15–15:00</div>
+              <div>
+                <div class="wf-between"><h5>盘中执行</h5><span class="wf-chip green">循环 5 分钟</span></div>
+                <div class="vfields">
+                  <span>看 <b>指数 / 板块排名 / 板块内领涨 / 持仓</b></span>
+                  <span>出 <b>建议单 → 人工确认</b></span>
+                </div>
+                <div class="wf-row" style="flex-wrap:wrap;margin-top:5px">
+                  <span class="wf-muted" style="font-size:9px">输入</span>
+                  <span class="wf-chip blue">🔗 @盘前分析</span>
+                  <span class="wf-chip">🔌 @上证指数</span>
+                  <span class="wf-chip">🔌 @板块排名</span>
+                  <span class="wf-chip">🔌 @持仓</span>
+                </div>
+                <div class="vrules">
+                  <div><b>买：</b>板块≤3 + 涨停≥3 + 成交额≥1.5x + 龙头 2 板</div>
+                  <div><b>卖：</b>板块&gt;8 / 龙头炸板 / 持仓 -3%</div>
+                  <div><b>人：</b>买卖都要你确认</div>
+                </div>
+              </div>
+            </div>
+            <div class="vstep">
+              <div class="vtime">15:05</div>
+              <div>
+                <div class="wf-between"><h5>盘后复盘</h5><span class="wf-chip">一次</span></div>
+                <div class="vfields">
+                  <span>看 <b>成交 / 账户 / 当日判断</b></span>
+                  <span>出 <b>复盘 + 明日预案</b></span>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div style="justify-self:start;margin-top:2px"><span class="wf-btn ghost">+ 添加步骤</span></div>
+        </div>
+
+        <div class="shell-ai">
+          <div class="wf-between"><b style="font-size:11px">✦ AI 设计者</b><span class="wf-chip">宽 400 · 首次</span></div>
+          <div class="user-msg"><b>你：</b>我做首板接力。盘前看消息和昨天的涨停梯队；盘中看指数、板块、板块里谁领涨，资金确认就买；持仓的板块资金走了就卖。</div>
+          <div class="ai-msg"><b>AI：</b>我按你说的排成 3 个步骤；盘中是循环，买卖规则也放进去了。还有 2 个缺口。</div>
+          <div class="proposal">
+            <b>系统草案 r0</b>
+            <p>3 个步骤 · 7 条规则 · 2 个缺口</p>
+            <div class="wf-row" style="margin-top:6px"><span class="wf-btn purple">应用</span><span class="wf-btn ghost">暂不</span></div>
+            <p class="wf-muted" style="margin-top:4px;font-size:9px">要改哪一步，点它；或者直接说。</p>
+          </div>
+          <div class="wf-row" style="margin-top:2px;flex-wrap:wrap">
+            <span class="wf-chip blue">🛡 每次确认</span>
+            <span class="wf-chip">⚡ 自动</span>
+            <span class="wf-chip">🔓 完全</span>
+          </div>
+          <div class="wf-muted" style="font-size:9px">每次确认：写入前先给你看草案。自动：低风险不问、高风险问。完全：沙箱内不问；发布 / 真钱 / 风控永远人工。</div>
+          <div class="wf-input">继续和 AI 聊，或点某一步改…</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="side-note" style="margin-top:10px"><b>结构图按需打开</b>：点右上角「查看结构」才出现，只读；创建主线只有时间线。一次运行的血缘在运行详情里看。</div>
+  <div class="frame" id="inspector-frame" style="margin-top:10px">
+    <div class="frame-bar"><span class="dots"><i></i><i></i><i></i></span><b>点「查看结构」后 · 首板接力 · 草案 r0</b><span class="right"><span class="wf-chip blue">结构</span><span class="wf-chip">血缘</span><span class="wf-chip">只读</span><span class="wf-btn ghost">关闭</span></span></div>
+    <div class="frame-body">
+      <div class="inspector">
+        <div class="inspector-canvas">
+          <div class="g-row"><span class="g-data">隔夜消息</span><span class="g-data">涨停梯队</span></div>
+          <div class="g-row"><span class="g-arrow">↓</span><span class="wf-muted">盘前读取</span></div>
+          <div class="g-row">
+            <div class="g-node">盘前定方向<small>08:30</small></div>
+            <span class="g-arrow">→<span>文档</span></span>
+            <div class="g-node">盘中执行<small>循环 5 分钟</small></div>
+            <span class="g-arrow">→<span>建议单</span></span>
+            <span class="g-gate">👤 人工确认</span>
+            <span class="g-arrow">→<span>订单</span></span>
+            <div class="g-node">账户</div>
+          </div>
+          <div class="g-row">
+            <span class="g-data">上证指数</span><span class="g-data">板块排名</span><span class="g-data">持仓</span>
+            <span class="wf-muted">↑ 盘中运行时取数（虚线）</span>
+          </div>
+          <div class="g-row" style="margin-top:4px">
+            <span class="g-arrow">↓</span>
+            <div class="g-node">盘后复盘<small>15:05</small></div>
+            <span class="wf-muted">读取成交 / 账户</span>
+          </div>
+        </div>
+        <div class="wf-card soft">
+          <div class="wf-title">选中：盘中执行</div>
+          <div class="wf" style="gap:4px;margin-top:6px">
+            <div class="wf-small">触发：09:15–15:00 · 每 5 分钟</div>
+            <div class="wf-small">输入：@盘前分析 · @上证指数 · @板块排名 · @持仓</div>
+            <div class="wf-small">输出：建议单 → 人工确认</div>
+            <div class="wf-small">循环：是</div>
+          </div>
+          <div class="wf-row" style="margin-top:8px"><span class="wf-btn ghost">跳到步骤卡</span></div>
+          <p class="wf-muted" style="margin-top:6px">只读；改依赖回时间线，结构图不写数据。</p>
+        </div>
+      </div>
+      <div class="wf-row" style="margin-top:8px;flex-wrap:wrap">
+        <span class="wf-chip blue">实线</span><span class="wf-muted">步骤产物</span>
+        <span class="wf-chip">虚线</span><span class="wf-muted">数据工具</span>
+        <span class="wf-chip orange">人工确认</span><span class="wf-muted">闸门，不是步骤</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="wf-card" id="dep-card" style="margin-top:12px">
+    <div class="wf-between">
+      <span class="wf-title">依赖怎么来：@ 是声明，结构图是解析结果</span>
+      <span class="wf-muted">同一行 @，可以指向三种东西</span>
+    </div>
+    <table class="tbl" style="margin-top:6px">
+      <tr><th>写法</th><th>解析成</th><th>结构图上</th><th>用在哪</th></tr>
+      <tr><td class="mono">@盘前分析</td><td>步骤产物</td><td>实线 → 节点</td><td>引用上游判断</td></tr>
+      <tr><td class="mono">@上证指数</td><td>数据工具</td><td>虚线 → 数据 chip</td><td>判断时看一眼</td></tr>
+      <tr><td class="mono">@指数快照</td><td>数据步骤</td><td>实线 → 节点</td><td>留档 / 复用 / 单独看</td></tr>
+    </table>
+    <div class="split" style="margin-top:10px">
+      <div class="wf-card soft">
+        <div class="wf-title">步骤卡片里的写法</div>
+        <div class="wf-small" style="margin-top:5px">盘中执行 · 循环 5 分钟</div>
+        <div class="wf-row" style="flex-wrap:wrap;margin-top:6px">
+          <span class="wf-chip blue">🔗 @盘前分析</span>
+          <span class="wf-chip">🔌 @上证指数</span>
+          <span class="wf-chip">🔌 @板块排名</span>
+          <span class="wf-chip">🔌 @持仓</span>
+        </div>
+        <p class="wf-muted" style="margin-top:6px">点虚线 chip 可以看工具返回；点「固定为步骤」就变成实线节点。</p>
+      </div>
+      <div class="wf-card soft">
+        <div class="wf-title">结构图里的两种线</div>
+        <div class="wf" style="gap:5px;margin-top:6px">
+          <div class="wf-small"><span class="wf-chip blue">实线</span> 盘前文档 → 盘中：上游产物</div>
+          <div class="wf-small"><span class="wf-chip">虚线</span> 上证指数 ⇢ 盘中：运行时取数</div>
+          <div class="wf-small"><span class="wf-chip purple">固定</span> 把虚线升级成实线节点</div>
+        </div>
+        <p class="wf-muted" style="margin-top:6px">结构图默认不打开；点「查看结构」才出现，只读。</p>
+      </div>
+    </div>
+    <div class="wf-hr" style="margin:9px 0"></div>
+    <div class="wf-title" style="font-size:10.5px">循环当输入时，要带选择器</div>
+    <div class="wf-row" style="flex-wrap:wrap;margin-top:5px">
+      <span class="wf-chip">@盘中执行</span><span class="wf-muted">= 下游运行时刻之前，最近完成的一轮</span>
+      <span class="wf-chip">@盘中执行#r12</span><span class="wf-muted">= 指定第 12 轮</span>
+      <span class="wf-chip">@盘中执行(今日全部)</span><span class="wf-muted">= 当天所有轮次，给盘后复盘</span>
+    </div>
+    <p class="wf-muted" style="margin-top:5px">下游 10:00 跑，绝不可能拿到 10:05 的轮次；平台记录用了哪一轮进证据。</p>
+  </div>
+
+
+  <div class="side-note" style="margin-top:10px"><b>创建过程</b>（和上面的系统时间线不是一回事）：说想法 → AI 澄清 → 草案 → 应用 / 暂不 → 继续聊。</div>
+
+  <div class="split" style="margin-top:12px">
+    <div class="wf-card">
+      <div class="wf-title">两种“问”要分开</div>
+      <table class="tbl" style="margin-top:5px">
+        <tr><th>类型</th><th>例子</th><th>受权限控制？</th></tr>
+        <tr><td><b>信息澄清</b></td><td>“只做首板还是也做二板？”</td><td>否 · 缺信息就问</td></tr>
+        <tr><td><b>写入确认</b></td><td>“把 3 个步骤写进草稿，应用吗？”</td><td>是 · 每次确认必问</td></tr>
+      </table>
+      <p class="wf-muted" style="margin-top:6px">你类比“删除文件”的询问，对应的是第二种；第一种跟权限无关。</p>
+    </div>
+    <div class="wf-card">
+      <div class="wf-title">权限只决定“写不写”</div>
+      <table class="tbl" style="margin-top:5px">
+        <tr><th>模式</th><th>创建时</th><th>后续修改</th></tr>
+        <tr><td>🛡 每次确认</td><td>草案 + 应用按钮</td><td>每次 diff + 应用</td></tr>
+        <tr><td>⚡ 自动</td><td>低风险直接应用，高风险问</td><td>低风险直接改，高风险问</td></tr>
+        <tr><td>🔓 完全</td><td>直接应用，可撤销</td><td>直接改，可撤销</td></tr>
+      </table>
+      <p class="wf-muted" style="margin-top:6px">创建和后续修改是同一个机制：AI 提案 → 权限决定是否应用。发布 / 真钱 / 风控任何模式都锁人工。</p>
+    </div>
+  </div>
+
+  <div class="split" style="margin-top:12px">
+    <div class="wf-card">
+      <div class="wf-between"><span class="wf-title">也可以从结构模板开始</span><span class="wf-muted" style="font-size:9.5px">可选；后面随时加</span></div>
+      <div class="wf-row" style="flex-wrap:wrap;margin-top:6px">
+        <span class="wf-chip">每天一份早报</span>
+        <span class="wf-chip">收盘选股次日买</span>
+        <span class="wf-chip">盘中盯板块</span>
+        <span class="wf-chip">多路汇合</span>
+        <span class="wf-chip">空白</span>
+      </div>
+      <p class="wf-muted" style="margin-top:6px">模板只给骨架，不给规则；主路径还是直接说方法。</p>
+    </div>
+    <div class="wf-card">
+      <div class="wf-title">同一套抽象，长出不同系统</div>
+      <table class="tbl" style="margin-top:5px">
+        <tr><th>系统</th><th>步骤（用户命名）</th><th>触发</th></tr>
+        <tr><td>日内短线</td><td>盘前定方向 / 盘中执行 / 盘后复盘</td><td class="mono">08:30 / 5min / 15:05</td></tr>
+        <tr><td>收盘选股次日买</td><td>收盘选股 / 次日开盘执行</td><td class="mono">15:05 / 09:25</td></tr>
+        <tr><td>每周调仓</td><td>周末研究 / 周一执行</td><td class="mono">周六 / 周一 09:30</td></tr>
+        <tr><td>每日早报</td><td>早报生成</td><td class="mono">08:00</td></tr>
+      </table>
+      <p class="wf-muted" style="margin-top:6px">不是固定盘前/盘中/盘后；步骤数量由方法决定。平台内部叫「判断单元」，界面上只出现用户自己的命名。</p>
+    </div>
+  </div>
+
+  <div class="wf-card" style="margin-top:12px;background:#fbfcfe">
+    <div class="wf-between"><span class="wf-muted" style="font-size:10px">实现备注 · 不是用户步骤</span><span class="wf-muted" style="font-size:9.5px">底层叫节点；界面叫步骤。界面上的“未配置 / 运行中 / 上次失败”由事实推导，不存 status</span></div>
+    <table class="tbl" style="margin-top:5px">
+      <tr><th>轴</th><th>回答什么</th><th>取值</th><th>存在哪</th></tr>
+      <tr><td><b>定义</b></td><td>这个步骤能不能跑？</td><td>未配置 / 已配置 / 已发布</td><td>内容 + 修订/发布关系（可推导）</td></tr>
+      <tr><td><b>运行</b></td><td>这一次跑得怎么样？</td><td>排队 / 运行中 / 成功 / 失败 / 等待人工 / 取消</td><td>每次 run 的记录</td></tr>
+      <tr><td><b>AI 生成</b></td><td>AI 是不是在写？</td><td>生成中 / 已生成</td><td>AI job（瞬态，不落节点）</td></tr>
+    </table>
+  </div>
+
+  <div class="notes">
+    <div class="note"><h4>用户看到</h4><ul><li>默认是时间线：一天怎么走</li><li>每步：看什么 / 怎么判 / 产出 / 谁确认</li><li>盘中是循环，规则写在卡里</li><li>结构图按需打开</li></ul></div>
+    <div class="note"><h4>用户做</h4><ul><li>按时间搭步骤</li><li>补买卖规则、改触发</li><li>应用或暂不</li><li>按需查看结构 / 血缘</li></ul></div>
+    <div class="note"><h4 class="purple">AI 做</h4><ul><li>把话排成时间线</li><li>补规则、找缺口</li><li>按权限应用或等待</li><li>解释“为什么这样拆”</li></ul></div>
+  </div>
+</section>
+
+<section class="block" id="p3">
+  <div class="step-head">
+    <span class="step-no">02</span>
+    <div>
+      <h2>运行控制台：常用一键，例外才填表</h2>
+      <p>常用路径一键，例外才填表：跑今天 / 只跑某一步 / 再跑上次；换日期、输入、账户时才打开表单。</p>
+    </div>
+    <span class="ai-badge blue">运行 + 证据</span>
+  </div>
+
+  <div class="frame" id="run-list">
+    <div class="frame-bar"><span class="dots"><i></i><i></i><i></i></span><b>首板接力 · 运行</b><span class="right"><span class="wf-chip blue">全部</span><span class="wf-chip">单日</span><span class="wf-chip">区间</span><span class="wf-chip">模拟盘</span><span class="wf-chip">重跑</span><span class="wf-btn ghost">部署</span></span></div>
+    <div class="frame-body">
+      <div class="wf-row" style="margin-bottom:8px;flex-wrap:wrap">
+        <span class="wf-btn dark">▶ 跑今天</span>
+        <span class="wf-small">今天 11-13 · 全流程 · 草稿 r8 · 沙盒</span>
+        <span class="wf-muted" style="font-size:9.5px;text-decoration:underline;cursor:pointer">调整</span>
+        <span style="flex:1"></span>
+        <span class="wf-btn ghost">▶ 只跑「盘中执行」 ▾</span>
+        <span class="wf-btn ghost">↻ 再跑上次</span>
+        <span class="wf-btn ghost">自定义…</span>
+      </div>
+      <p class="wf-muted" style="margin:-2px 0 7px;font-size:9px">「盘中执行」是这套系统里的步骤名，不是平台内置概念；下拉可以换成它的其他步骤。</p>
+      <table class="tbl">
+        <tr><th>类型</th><th>时间</th><th>状态</th><th>结果</th><th>来源</th></tr>
+        <tr><td><span class="wf-chip blue">单日</span></td><td>11-12</td><td>成功</td><td class="up">+0.45% · 2 笔</td><td>手动</td></tr>
+        <tr><td><span class="wf-chip blue">区间</span></td><td>10-14 ~ 11-12</td><td>成功</td><td class="up">+6.8% · 38 笔</td><td>手动</td></tr>
+        <tr><td><span class="wf-chip purple">重跑</span></td><td>11-09 · v3 vs v4</td><td>对比中</td><td>—</td><td>从运行发起</td></tr>
+        <tr><td><span class="wf-chip green">模拟盘</span></td><td>11-13 · 第 6 天</td><td>运行中</td><td class="up">+1.84%</td><td>计划</td></tr>
+        <tr><td><span class="wf-chip">单步</span></td><td>11-12 盘前</td><td>成功</td><td>文档 1 份</td><td>手动</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <div class="modal-demo">
+  <div class="run-sheet" id="run-sheet">
+    <div class="sheet-head">
+      <div>
+        <h3>新建试跑</h3>
+        <p>首板接力 · 回放历史</p>
+      </div>
+      <span style="flex:1"></span>
+      <span class="wf-btn ghost">✕</span>
+    </div>
+    <div class="sheet-body">
+      <div class="field">
+        <div class="field-label">日期</div>
+        <div class="wf-row">
+          <span class="wf-chip blue">2026-11-12 周四</span>
+          <span class="seg" style="margin-left:auto"><span class="on">单日</span><span>一段</span></span>
+        </div>
+      </div>
+
+      <div class="field">
+        <div class="field-label">跑哪些步骤</div>
+        <div class="step-select">
+          <div class="step-row">
+            <span class="checkbox">✓</span>
+            <div class="step-copy"><b>盘前定方向</b><small>08:30 · 一次</small></div>
+          </div>
+          <div class="step-row on">
+            <span class="checkbox on">✓</span>
+            <div class="step-copy"><b>盘中执行</b><small>09:15–15:00 · 循环</small></div>
+            <span class="seg inline-seg"><span class="on">完整窗口 48 轮</span><span>只跑一轮 10:20</span></span>
+          </div>
+          <div class="step-row">
+            <span class="checkbox">✓</span>
+            <div class="step-copy"><b>盘后复盘</b><small>15:05 · 一次</small></div>
+          </div>
+        </div>
+        <div class="note-warn">⚠ 盘中执行需要 @盘前分析：在「输入来源」里选一份</div>
+      </div>
+
+      <div class="field">
+        <div class="field-label">输入来源</div>
+        <span class="seg"><span class="on">复用当天上游</span><span>重新生成</span><span>历史运行</span></span>
+        <div class="wf-muted" style="font-size:9.5px">复用：盘前文档 08:35 · 板块表 10:00 <span style="text-decoration:underline">换一份</span></div>
+      </div>
+
+      <div style="display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:12px">
+        <div class="field">
+          <div class="field-label">版本</div>
+          <span class="wf-chip">草稿 r8 · 2 处未发布 ▾</span>
+        </div>
+        <div class="field">
+          <div class="field-label">账户</div>
+          <span class="seg"><span class="on">沙盒</span><span>模拟盘</span><span style="opacity:.45">实盘</span></span>
+        </div>
+        <div class="field">
+          <div class="field-label">节奏</div>
+          <span class="seg"><span class="on">快速</span><span>真实</span><span>逐步</span></span>
+        </div>
+      </div>
+    </div>
+    <div class="sheet-foot">
+      <div class="summary"><b>将运行</b> 11-12 · 盘中执行 · 复用上游 · 草稿 r8 · 沙盒</div>
+      <span style="flex:1"></span>
+      <span class="wf-btn ghost">取消</span>
+      <span class="wf-btn">开始运行</span>
+    </div>
+  </div>
+</div>
+
+<p class="wf-muted" style="margin-top:6px;font-size:9.5px">常用不用填表：跑今天 / 只跑某一步 / 再跑上次都是一键；这张表只在换日期、输入、版本、账户时用。</p>
+  <p class="wf-muted" style="margin-top:3px;font-size:9.5px">部署（模拟盘 / 实盘）也不是这张表：从发布版创建运行计划，配账户、权限、触发、风控；它持续产生 run，不是一次性试跑。</p>
+
+  <div class="frame" style="margin-top:12px">
+    <div class="frame-bar"><span class="dots"><i></i><i></i><i></i></span><b>运行 RUN-1112 · 单日模拟 · 11-12</b><span class="right"><span class="wf-chip">10:20</span><span class="wf-btn ghost">⏸ 暂停</span><span class="wf-btn ghost">接管</span><span class="wf-btn ghost">停止</span></span></div>
+    <div class="frame-body">
+      <div class="run-console">
+        <div class="run-rail">
+          <h6>运行时间线</h6>
+          <div class="rstep"><span class="rdot ok"></span><div><b>08:30 盘前定方向</b><small>成功 · 1 次</small></div></div>
+          <div class="rstep"><span class="rdot ok"></span><div><b>09:15–15:00 盘中执行</b><small>48 轮 · 46 成功 · 2 待确认</small></div></div>
+          <div class="rstep child"><span class="rdot"></span><div><b>10:05 第 12 轮</b><small>卖出 平安地产</small></div></div>
+          <div class="rstep child on"><span class="rdot now"></span><div><b>10:20 第 15 轮</b><small>当前 · 观察中</small></div></div>
+          <div class="rstep child"><span class="rdot"></span><div><b>…</b></div></div>
+          <div class="rstep"><span class="rdot"></span><div><b>15:05 盘后复盘</b><small>未运行</small></div></div>
+        </div>
+        <div class="run-main">
+          <h6>决策流 · 选中 10:05</h6>
+          <div class="decision">
+            <div class="wf-between"><h5>10:05 卖出 平安地产 2000 股</h5><span class="wf-chip green">已成交</span></div>
+            <div class="dblock"><b>当时看到</b><p>上证 -0.1% · 地产 #12 +0.3% · 封单 1.2 万手 · 持仓 +3.7%</p></div>
+            <div class="dblock"><b>判断</b><p>板块跌出前 8，龙头炸板 → 触发卖出规则</p></div>
+            <div class="dblock"><b>动作</b><p>卖出 2000 股 @12.80 · +¥920</p></div>
+            <div class="dblock"><b>证据</b><p>🔌 @板块排名 10:05 快照 · 🔌 @持仓 10:05</p></div>
+            <div class="dblock"><b>人工确认</b><p>你已确认 · 10:05:12</p></div>
+            <div class="wf-row" style="margin-top:7px"><span class="wf-btn ghost">基于新策略重跑</span><span class="wf-btn ghost">存为案例</span></div>
+          </div>
+          <div class="wf-row" style="margin-top:6px;flex-wrap:wrap">
+            <span class="wf-chip">上一条 09:42 买入</span><span class="wf-chip">下一条 10:10 观望</span>
+          </div>
+        </div>
+        <div class="run-account">
+          <h6>账户</h6>
+          <div><span class="wf-muted">总资产</span><div class="mono" style="font-size:18px;font-weight:800">¥100,920</div><span class="wf-chip green">+0.92%</span></div>
+          <div class="wf-hr" style="margin:7px 0"></div>
+          <div class="wf-between"><span class="wf-small">持仓</span><span class="wf-chip">空仓</span></div>
+          <div class="wf-between" style="margin-top:4px"><span class="wf-small">成交</span><span class="wf-small">2 笔</span></div>
+          <div class="wf-card soft" style="margin-top:5px;padding:6px 7px"><div class="wf-between"><span class="wf-small">卖 平安地产 2000@12.80</span><span class="up mono">+920</span></div></div>
+        </div>
+      </div>
+      <div class="day-timeline" style="margin-top:8px">
+        <span class="mono" style="font-size:9px;color:var(--faint)">09:15</span>
+        <div class="track"><i class="on" style="left:0"></i><i class="on" style="left:14%"></i><i class="on" style="left:26%"></i><i style="left:52%"></i><i style="left:100%"></i></div>
+        <span class="mono" style="font-size:9px;color:var(--faint)">15:00</span>
+        <span class="wf-chip">下一触发 10:25</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="split" style="margin-top:12px">
+    <div class="wf-card">
+      <div class="wf-title">决策卡：执行的核心原子</div>
+      <div class="wf-small" style="margin-top:5px"><b>10:05 卖出 平安地产 2000 股</b></div>
+      <div class="dblock"><b>当时看到</b><p>指数、板块排名、封单、持仓、账户快照；每个数字能点回工具返回。</p></div>
+      <div class="dblock"><b>判断</b><p>命中了哪条规则、模型怎么解释；不是一句“AI 觉得”。</p></div>
+      <div class="dblock"><b>动作</b><p>买/卖/不动、数量、价格、账户影响。</p></div>
+      <div class="dblock"><b>证据</b><p>@工具返回、上游产物、人工确认记录。</p></div>
+      <div class="dblock"><b>人工确认</b><p>谁、什么时候、确认还是否决。</p></div>
+    </div>
+    <div class="wf-card" style="border-left:3px solid var(--purple)">
+      <div class="wf-title">基于新策略重跑这一天</div>
+      <div class="wf-small" style="margin-top:6px">复用：盘前文档 A · 板块表 B</div>
+      <div class="wf-small">重跑：盘中 v4 · 人工确认</div>
+      <div class="wf-hr" style="margin:7px 0"></div>
+      <div class="wf-row"><span class="wf-chip">旧 v3</span><span class="wf-small">14:10 才卖 · -1.8%</span></div>
+      <div class="wf-row" style="margin-top:3px"><span class="wf-chip purple">新 v4</span><span class="wf-small">10:05 卖出 · +3.7%</span></div>
+      <p class="wf-muted" style="margin-top:5px">同输入，差异只可能来自策略。结果左右并排，可存为案例。</p>
+      <div class="wf-row" style="margin-top:7px"><span class="wf-btn purple">开始重跑</span><span class="wf-btn ghost">存为案例</span></div>
+    </div>
+  </div>
+
+  <div class="side-note" style="margin-top:10px"><b>03 区间 / 04 对比</b>：还是这个控制台——区间把左侧时间线按天折叠；对比把中间换成新旧并排。不是三套页面。</div>
+
+  <div class="notes">
+    <div class="note"><h4>用户看到</h4><ul><li>跑今天 / 只跑某一步 / 再跑上次：一键</li><li>左边运行时间线，中间决策流</li><li>点一条决策看当时看到/判断/证据</li><li>反事实新旧并排</li></ul></div>
+    <div class="note"><h4>用户做</h4><ul><li>点一键运行；例外才填表</li><li>播放、暂停、接管</li><li>基于新策略重跑</li><li>存为案例</li></ul></div>
+    <div class="note"><h4 class="purple">AI 做</h4><ul><li>按上下文预填试跑表单</li>
+            <li>解释每个决策</li><li>标异常（追高/扛单/违规）</li><li>归因差异、建议下一步</li></ul></div>
+  </div>
+</section>
+
+<section class="block" id="p4">
+  <div class="step-head">
+    <span class="step-no">03</span>
+    <div>
+      <h2>区间运行：同一控制台，按天折叠</h2>
+      <p>还是这个控制台：左侧时间线换成按天，账户跨日延续，中间仍是决策流。</p>
+    </div>
+    <span class="ai-badge blue">平台算 + AI 解释</span>
+  </div>
+
+  <div class="wf-row" style="margin-bottom:8px;flex-wrap:wrap">
+    <span class="wf-chip">运行列表</span><span class="wf-muted">→</span>
+    <span class="wf-chip blue">RUN-BATCH-1014</span><span class="wf-chip">区间模式</span>
+    <span class="wf-muted" style="font-size:10px">左侧时间线按天折叠 · 中间区间汇总 · 右侧账户</span>
+  </div>
+
+  <div class="frame">
+    <div class="frame-bar"><span class="dots"><i></i><i></i><i></i></span><b>首板接力 · 模拟最近 20 个交易日</b><span class="right"><span class="wf-chip">v3 草稿 r8</span><span class="wf-chip">初始 ¥100,000</span><span class="wf-btn">▶ 开始模拟</span></span></div>
+    <div class="frame-body">
+      <div class="wf-row" style="flex-wrap:wrap">
+        <span class="wf-chip blue">区间 10-14 ~ 11-12</span>
+        <span class="wf-chip">20 个交易日</span>
+        <span class="wf-chip">分钟级回放</span>
+        <span class="wf-chip">账户跨日延续</span>
+        <span class="wf-chip green">已完成 · 用时 3 分 12 秒</span>
+      </div>
+
+      <div class="metrics" style="margin-top:10px">
+        <div class="metric"><span>区间收益</span><b class="up">+6.8%</b><em>+¥6,800</em></div>
+        <div class="metric"><span>最大回撤</span><b class="down">-4.2%</b><em>发生在 11-09</em></div>
+        <div class="metric"><span>胜率</span><b>52%</b><em>38 笔 · 20 胜 18 负</em></div>
+        <div class="metric"><span>纪律违规</span><b class="up">2 次</b><em>超仓位 1 · 未按规则卖 1</em></div>
+      </div>
+
+      <div class="split" style="margin-top:10px">
+        <div class="wf-card">
+          <div class="wf-between"><span class="wf-title">账户净值</span><span class="wf-muted">10-14 → 11-12</span></div>
+          <svg class="curve" viewBox="0 0 600 110" preserveAspectRatio="none">
+            <polyline points="0,88 50,86 100,82 150,84 200,72 250,68 300,74 350,56 400,62 450,44 500,48 550,30 600,24" fill="none" stroke="#2457d6" stroke-width="2"/>
+            <polyline points="0,88 600,88" fill="none" stroke="#e2e7ef" stroke-width="1"/>
+            <polyline points="0,88 600,88" fill="none" stroke="#e2e7ef" stroke-width="1"/>
+          </svg>
+          <div class="curve-label"><span>10-14</span><span>10-28</span><span>11-05</span><span>11-12</span></div>
+          <div class="wf-hr" style="margin:8px 0"></div>
+          <div class="wf-between"><span class="wf-small">基准（沪深300）</span><span class="wf-small down">-1.2%</span></div>
+          <div class="wf-between" style="margin-top:4px"><span class="wf-small">超额</span><span class="wf-small up">+8.0%</span></div>
+        </div>
+
+        <div class="wf-card">
+          <div class="wf-between"><span class="wf-title">逐日</span><span class="wf-muted">点开看当天的运行</span></div>
+          <table class="tbl" style="margin-top:6px">
+            <tr><th>日期</th><th>交易</th><th class="num">当日</th><th class="num">累计</th></tr>
+            <tr><td class="mono">11-06</td><td>2</td><td class="num up">+0.8%</td><td class="num">+4.9%</td></tr>
+            <tr><td class="mono">11-09</td><td>3</td><td class="num down">-1.6%</td><td class="num">+3.3%</td></tr>
+            <tr><td class="mono">11-10</td><td>1</td><td class="num up">+2.4%</td><td class="num">+5.7%</td></tr>
+            <tr><td class="mono">11-11</td><td>0</td><td class="num">0.0%</td><td class="num">+5.7%</td></tr>
+            <tr><td class="mono">11-12</td><td>2</td><td class="num up">+1.1%</td><td class="num">+6.8%</td></tr>
+          </table>
+          <div class="wf-row" style="margin-top:8px"><span class="wf-btn ghost">看全部 20 天</span><span class="wf-btn ghost">导出成交</span></div>
+        </div>
+      </div>
+
+      <div class="verdict" style="margin-top:10px;border-color:#e4d8fb;background:#fbf9ff">
+        <span class="icon" style="background:var(--purple)">AI</span>
+        <div>
+          <b>AI 分析：这 20 天赚在哪、亏在哪</b>
+          <p style="margin-top:3px">
+            收益集中在 3 天（11-06 / 11-10 / 11-12），贡献 +5.9%；11-09 单日 -1.6%，主要是板块退潮后仍持有了 1 轮。
+            2 次纪律违规：11-09 超单票仓位（31%），11-11 未按「排名跌出前 10」卖出，多亏 0.4%。
+            <b>建议先改卖出条件，再跑一次同区间。</b>
+          </p>
+          <div class="wf-row" style="margin-top:6px"><span class="wf-btn ghost">看 11-09 的逐轮记录</span><span class="wf-btn ghost">让 AI 提改进</span></div>
+        </div>
+      </div>
+
+      <div class="wf-row" style="margin-top:8px">
+        <span class="wf-chip">存为案例集 · 20 天</span><span class="wf-chip">这份结果可复现</span>
+        <span style="flex:1"></span><span class="wf-btn ghost">导出报告</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <div class="note"><h4>用户看到</h4><ul><li>收益/回撤/胜率/违规四个数</li><li>净值曲线 + 逐日表</li><li>AI 指出收益集中度和违规</li></ul></div>
+    <div class="note"><h4>用户做</h4><ul><li>点某一天回到单日证据</li><li>决定先改哪条规则</li><li>把区间存成固定案例集</li></ul></div>
+    <div class="note"><h4 class="purple">AI 做</h4><ul><li>解释收益来源与回撤原因</li><li>找纪律违规，不只看赚亏</li><li>给出「下一步先改什么」</li></ul></div>
+  </div>
+</section>
+
+<!-- ===================== 05 版本对比 ===================== -->
+<section class="block" id="p5">
+  <div class="step-head">
+    <span class="step-no">04</span>
+    <div>
+      <h2>对比实验：同一控制台，新旧并排</h2>
+      <p>从一条运行发起，复用冻结输入；结果回到控制台，左右并排。不是第三套页面。</p>
+    </div>
+    <span class="ai-badge purple">AI 归因</span>
+  </div>
+
+  <div class="wf-row" style="margin-bottom:8px;flex-wrap:wrap">
+    <span class="wf-chip">运行列表</span><span class="wf-muted">→</span>
+    <span class="wf-chip purple">RUN-1109-CMP</span><span class="wf-chip">对比模式</span>
+    <span class="wf-muted" style="font-size:10px">左右并排 · 同一冻结输入 · 差异只来自策略</span>
+  </div>
+
+  <div class="frame">
+    <div class="frame-bar"><span class="dots"><i></i><i></i><i></i></span><b>对比实验 · 首板接力 v3 vs r8</b><span class="right"><span class="wf-chip">同一批 20 天</span><span class="wf-chip">两个沙盒 · 各 ¥100,000</span></span></div>
+    <div class="frame-body">
+      <div class="split" style="grid-template-columns:1.1fr .9fr">
+        <div class="wf-card">
+          <div class="wf-between"><span class="wf-title">净值对比</span><span class="wf-muted"><span class="wf-chip purple">A 草稿 r8</span> <span class="wf-chip">B 发布版 v3</span></span></div>
+          <svg class="curve" viewBox="0 0 600 120" preserveAspectRatio="none" style="height:130px">
+            <polyline points="0,92 50,90 100,84 150,86 200,72 250,66 300,70 350,50 400,54 450,34 500,36 550,22 600,16" fill="none" stroke="#6d3fc0" stroke-width="2.5"/>
+            <polyline points="0,92 50,91 100,88 150,92 200,82 250,80 300,86 350,72 400,76 450,62 500,66 550,54 600,50" fill="none" stroke="#9aa7b8" stroke-width="2"/>
+          </svg>
+          <div class="curve-label"><span>10-14</span><span>10-28</span><span>11-05</span><span>11-12</span></div>
+        </div>
+
+        <div class="wf-card">
+          <div class="wf-title">关键指标</div>
+          <table class="tbl" style="margin-top:5px">
+            <tr><th>指标</th><th class="num">A r8</th><th class="num">B v3</th><th class="num">差</th></tr>
+            <tr><td>区间收益</td><td class="num up">+6.8%</td><td class="num up">+4.2%</td><td class="num" style="color:var(--blue)">+2.6%</td></tr>
+            <tr><td>最大回撤</td><td class="num">-4.2%</td><td class="num">-6.1%</td><td class="num" style="color:var(--blue)">+1.9%</td></tr>
+            <tr><td>胜率</td><td class="num">52%</td><td class="num">45%</td><td class="num" style="color:var(--blue)">+7pt</td></tr>
+            <tr><td>交易笔数</td><td class="num">38</td><td class="num">42</td><td class="num">-4</td></tr>
+            <tr><td>纪律违规</td><td class="num">2</td><td class="num">5</td><td class="num" style="color:var(--blue)">-3</td></tr>
+          </table>
+          <div class="wf-muted" style="margin-top:5px">差 = A − B；蓝色表示对 A 有利。</div>
+        </div>
+      </div>
+
+      <div class="verdict" style="margin-top:10px">
+        <span class="icon">✓</span>
+        <div>
+          <b>结论：在这 20 天样本里，A（草稿 r8）更好；证据强度：中</b>
+          <p>收益 +2.6%、回撤少 1.9%、违规少 3 次。但只有 20 天、同一段行情，且这 20 天已经被用来调过 3 次；建议再跑 10 天样本外，再决定发布。</p>
+        </div>
+      </div>
+
+      <div class="split" style="margin-top:10px">
+        <div class="wf-card" style="border-left:3px solid var(--purple)">
+          <div class="wf-title">AI 归因：差异来自哪几笔</div>
+          <div class="wf" style="gap:5px;margin-top:6px">
+            <div class="wf-small">· <b>11-09</b>：B 在板块跌出前 10 后仍持有 1 轮，多亏 0.6%；A 已卖出。<a href="#">看两侧运行 →</a></div>
+            <div class="wf-small">· <b>11-10</b>：A 的卖出早 1 轮，回撤少 1.3%；但 11-06 A 少赚 1.2%，因为卖早了。</div>
+            <div class="wf-small">· 其余 18 天差异不显著；A 的收益主要来自 3 天。</div>
+          </div>
+        </div>
+        <div class="wf-card">
+          <div class="wf-title">下一步</div>
+          <div class="wf" style="gap:6px;margin-top:6px">
+            <span class="wf-btn purple">采用 A，再跑 10 天样本外</span>
+            <span class="wf-btn ghost">让 AI 提一个改进（改卖出阈值）</span>
+            <span class="wf-btn ghost">只存为案例，不发布</span>
+          </div>
+          <p class="wf-muted" style="margin-top:7px">系统会记录「这 20 天已被使用 3 次」，避免拿同一段行情反复调到好看。</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <div class="note"><h4>用户看到</h4><ul><li>两条净值叠在一起</li><li>收益/回撤/胜率/违规的差</li><li>AI 指出差异来自哪几笔</li></ul></div>
+    <div class="note"><h4>用户做</h4><ul><li>判断「值不值得发」</li><li>选择再跑样本外</li><li>或让 AI 继续改</li></ul></div>
+    <div class="note"><h4 class="purple">AI 做</h4><ul><li>归因到具体交易日/交易</li><li>提醒样本量/重复使用</li><li>建议下一个实验，不替用户发布</li></ul></div>
+  </div>
+</section>
+
+<!-- ===================== 06 改进 ===================== -->
+<section class="block" id="p6">
+  <div class="step-head">
+    <span class="step-no">05</span>
+    <div>
+      <h2>改进：AI 给 diff，用户决定改不改</h2>
+      <p>不是「AI 帮我重写策略」，而是「AI 指出一处、给出改动、说清代价」。</p>
+    </div>
+    <span class="ai-badge">AI 提案</span>
+  </div>
+
+  <div class="frame">
+    <div class="frame-bar"><span class="dots"><i></i><i></i><i></i></span><b>首板接力 · 改进提案</b><span class="right"><span class="wf-chip">r8 → r9</span><span class="wf-chip purple">来自对比实验 EXP-12</span></span></div>
+    <div class="frame-body split" style="grid-template-columns:1.2fr .8fr">
+      <div class="wf">
+        <div class="wf-card">
+          <div class="wf-between"><span class="wf-title">提案 · 收紧「板块退潮」卖出</span><span class="wf-chip orange">待确认</span></div>
+          <p class="wf-muted" style="margin-top:4px">来自对比：A 比 B 少亏 1.9%，主要因为卖出早 1 轮。建议把阈值从「跌出前 10」改成「跌出前 8」。</p>
+          <div class="wf-hr" style="margin:8px 0"></div>
+          <div class="wf" style="gap:6px">
+            <div class="wf-card soft" style="padding:7px 9px;border-left:3px solid var(--red)">
+              <div class="wf-muted">改前 · r8</div>
+              <div class="mono" style="font-size:10.5px;margin-top:2px">板块排名 &gt; 10，连续 2 轮 → 卖出</div>
+            </div>
+            <div class="wf-card soft" style="padding:7px 9px;border-left:3px solid var(--green)">
+              <div class="wf-muted">改后 · r9</div>
+              <div class="mono" style="font-size:10.5px;margin-top:2px">板块排名 &gt; 8，连续 2 轮 → 卖出</div>
+            </div>
+          </div>
+          <div class="wf-hr" style="margin:8px 0"></div>
+          <div class="wf-row" style="gap:6px;flex-wrap:wrap">
+            <span class="wf-chip green">预期：回撤 -0.8%</span>
+            <span class="wf-chip orange">代价：可能少赚 1 次首板</span>
+            <span class="wf-chip">只动 1 条规则</span>
+          </div>
+          <div class="wf-row" style="margin-top:9px"><span class="wf-btn purple">应用到 r9</span><span class="wf-btn ghost">调整阈值</span><span class="wf-btn ghost">拒绝</span></div>
+        </div>
+
+        <div class="wf-card soft">
+          <div class="wf-between"><span class="wf-small"><b>版本链</b></span><span class="wf-muted">每次保存都是不可变修订</span></div>
+          <div class="wf-row" style="margin-top:7px;gap:5px;flex-wrap:wrap">
+            <span class="wf-chip">r7</span><span class="wf-muted">→</span><span class="wf-chip">r8 当前</span><span class="wf-muted">→</span><span class="wf-chip purple">r9 待应用</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="wf">
+        <div class="wf-card" style="border-left:3px solid var(--purple)">
+          <div class="wf-title">✦ 为什么是这条</div>
+          <p class="wf-muted" style="margin-top:4px">对比里 11-09 的亏损发生在「板块已跌出前 10、但还没跌出前 8」的那一轮。把阈值提前，能少扛一轮。</p>
+          <div class="wf-hr" style="margin:7px 0"></div>
+          <div class="wf-title" style="font-size:10.5px">风险</div>
+          <p class="wf-muted" style="margin-top:3px">阈值太紧会在震荡里被洗出去；建议应用后只跑这 20 天 + 10 天样本外，不要直接发布。</p>
+        </div>
+        <div class="wf-card">
+          <div class="wf-title">应用后会发生什么</div>
+          <div class="wf" style="gap:4px;margin-top:5px">
+            <div class="wf-small">1. 生成 r9（不改 r8）</div>
+            <div class="wf-small">2. 自动跑同 20 天对比</div>
+            <div class="wf-small">3. 结果回到「版本对比」页</div>
+            <div class="wf-small">4. 达标准才允许发布</div>
+          </div>
+        </div>
+        <div class="side-note">AI 不能直接改发布版；只能改草稿，且每次改动都有 diff。</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <div class="note"><h4>用户看到</h4><ul><li>一条规则的改前/改后</li><li>预期收益与代价</li><li>为什么现在改这条</li></ul></div>
+    <div class="note"><h4>用户做</h4><ul><li>应用 / 调阈值 / 拒绝</li><li>应用后自动重跑对比</li><li>随时回退到 r8</li></ul></div>
+    <div class="note"><h4 class="purple">AI 做</h4><ul><li>从对比证据里找改动点</li><li>只改一条，给出可验证的预期</li><li>提醒过拟合风险</li></ul></div>
+  </div>
+</section>
+<!-- ===================== 07 发布 ===================== -->
+<section class="block" id="p7">
+  <div class="step-head">
+    <span class="step-no">06</span>
+    <div>
+      <h2>发布：把「这一版」和「为什么发」一起冻结</h2>
+      <p>发布不是点一下保存，是把问题、证据、影响、回滚条件一起封存。</p>
+    </div>
+    <span class="ai-badge green">人工确认</span>
+  </div>
+
+  <div class="frame">
+    <div class="frame-bar"><span class="dots"><i></i><i></i><i></i></span><b>发布审查 · 首板接力 v4</b><span class="right"><span class="wf-chip">基于 r9</span><span class="wf-chip">对比 EXP-12</span></span></div>
+    <div class="frame-body split">
+      <div class="wf">
+        <div class="wf-card">
+          <div class="wf-title">相对 v3 改了什么</div>
+          <table class="tbl" style="margin-top:5px">
+            <tr><th>对象</th><th>变化</th></tr>
+            <tr><td>盘中执行 · 卖出规则</td><td>板块排名 &gt;10 → &gt;8（r9）</td></tr>
+            <tr><td>盘前 · 梯队</td><td>明确只做首板（r8）</td></tr>
+            <tr><td>仓位</td><td>单票 ≤25%（不变）</td></tr>
+            <tr><td>模型 / 工具</td><td>不变</td></tr>
+          </table>
+        </div>
+        <div class="wf-card soft">
+          <div class="wf-title">这次要解决的问题</div>
+          <p class="wf-muted" style="margin-top:3px">v3 在板块退潮时多扛 1 轮，11-09 多亏 0.6%。r9 提前到「跌出前 8」。</p>
+        </div>
+        <div class="wf-card">
+          <div class="wf-title">回滚条件</div>
+          <p class="wf-muted" style="margin-top:3px">发布后 10 个交易日内，若「少赚的首板」≥2 次或回撤反而扩大，回滚 v3。</p>
+        </div>
+      </div>
+
+      <div class="wf">
+        <div class="wf-card" style="border-top:3px solid var(--green)">
+          <div class="wf-between"><span class="wf-title">发布证据</span><span class="wf-chip green">可以发布</span></div>
+          <div class="checklist" style="margin-top:8px">
+            <div class="check"><span class="box">✓</span><span>同条件对比：20 天，r9 vs v3，A 更好（+2.6% / 回撤 -1.9%）</span></div>
+            <div class="check"><span class="box">✓</span><span>样本外：额外 10 天，方向一致（+1.1% / 回撤 -0.4%）</span></div>
+            <div class="check"><span class="box">✓</span><span>副作用：建议数 -8%，未出现漏掉首板的情况</span></div>
+            <div class="check"><span class="box warn">!</span><span>样本仍偏短：20+10 天，单一行情，发布后需影子观察</span></div>
+            <div class="check"><span class="box">✓</span><span>人工确认：你已确认「知道证据强度中等」</span></div>
+          </div>
+          <div class="wf-row" style="margin-top:10px"><span class="wf-btn ghost">返回再跑</span><span class="wf-btn">确认发布 v4</span></div>
+        </div>
+        <div class="wf-card soft">
+          <div class="wf-row"><span class="wf-chip green">v4</span><span class="wf-small">不可变 · 3 阶段 · 7 规则 · 2 个工具</span></div>
+          <p class="wf-muted" style="margin-top:4px">发布后 v4 不会被后续草稿修改；历史运行永远指向当时的版本。</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <div class="note"><h4>用户看到</h4><ul><li>相对上一版改了什么</li><li>证据够不够（缺什么标黄）</li><li>回滚条件</li></ul></div>
+    <div class="note"><h4>用户做</h4><ul><li>确认「证据强度」的提示</li><li>决定发 / 再跑</li><li>发布后进入模拟盘</li></ul></div>
+    <div class="note"><h4 class="purple">AI 做</h4><ul><li>检查证据完整性</li><li>起草发布说明和回滚条件</li><li>不替用户按「确认发布」</li></ul></div>
+  </div>
+</section>
+
+<!-- ===================== 08 模拟盘 ===================== -->
+<section class="block" id="p8">
+  <div class="step-head">
+    <span class="step-no">07</span>
+    <div>
+      <h2>模拟盘：真实时间、真实行情，先跑一段前向</h2>
+      <p>历史模拟过了，不代表明天还行。模拟盘用实时行情、模拟成交，验证延迟、滑点和稳定性。</p>
+    </div>
+    <span class="ai-badge green">前向验证</span>
+  </div>
+
+  <div class="frame">
+    <div class="frame-bar"><span class="dots"><i></i><i></i><i></i></span><b>部署 · v4 → 模拟账户「短线主账户」</b><span class="right"><span class="wf-chip">运行中 · 第 6 天</span><span class="wf-chip green">¥101,840 +1.84%</span></span></div>
+    <div class="frame-body">
+      <div class="split" style="grid-template-columns:1.15fr .85fr">
+        <div class="wf">
+          <div class="wf-card">
+            <div class="wf-between"><span class="wf-title">今天 11-13</span><span class="wf-chip green">09:42 已买入</span></div>
+            <div class="wf" style="gap:6px;margin-top:6px">
+              <div class="wf-row"><span class="wf-chip">09:15</span><span class="wf-small">盘前：地产链，昨日 4 只涨停，关注首板</span></div>
+              <div class="wf-row"><span class="wf-chip green">09:42</span><span class="wf-small">买入 万科A 2500 股 @9.48 · 板块 #2 · 首板</span></div>
+              <div class="wf-row"><span class="wf-chip">10:30</span><span class="wf-small">监控中：地产 #3，封单 3.2 万手</span></div>
+            </div>
+            <div class="wf-hr" style="margin:8px 0"></div>
+            <div class="wf-row"><span class="wf-small">持仓 万科A 2500 股 · 浮盈 +1.2%</span><span style="flex:1"></span><span class="wf-btn ghost">查看逐轮</span></div>
+          </div>
+          <div class="wf-card">
+            <div class="wf-title">前向成绩（6 天）</div>
+            <div class="metrics" style="margin-top:6px">
+              <div class="metric"><span>收益</span><b class="up">+1.84%</b></div>
+              <div class="metric"><span>回撤</span><b class="down">-0.9%</b></div>
+              <div class="metric"><span>交易</span><b>9</b></div>
+              <div class="metric"><span>违规</span><b>0</b></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="wf">
+          <div class="wf-card">
+            <div class="wf-title">运行计划</div>
+            <div class="wf" style="gap:4px;margin-top:5px">
+              <div class="wf-between"><span class="wf-small">版本</span><span class="wf-chip green">v4</span></div>
+              <div class="wf-between"><span class="wf-small">账户</span><span class="wf-small">短线主账户 · 模拟</span></div>
+              <div class="wf-between"><span class="wf-small">权限</span><span class="wf-small">自动模拟成交</span></div>
+              <div class="wf-between"><span class="wf-small">单票上限</span><span class="wf-small">25%</span></div>
+              <div class="wf-between"><span class="wf-small">总回撤熔断</span><span class="wf-small">-8% 暂停</span></div>
+            </div>
+          </div>
+          <div class="wf-card soft">
+            <div class="wf-title">AI 值守</div>
+            <div class="ai-msg" style="margin-top:6px">今天地产排名从 #1 掉到 #3，但尚未触发「跌出前 8」卖出；浮盈 +1.2%，继续持有。</div>
+            <div class="wf-row" style="margin-top:6px"><span class="wf-btn ghost">暂停计划</span><span class="wf-btn ghost">改风控</span></div>
+          </div>
+          <div class="side-note">模拟盘不碰真钱；跑满 20 个交易日或达到样本门槛，才建议开真实账户。</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <div class="note"><h4>用户看到</h4><ul><li>今天跑到哪一步</li><li>前向成绩与违规</li><li>AI 的盘中值守说明</li></ul></div>
+    <div class="note"><h4>用户做</h4><ul><li>看盘 / 暂停 / 改风控</li><li>决定何时开真实账户</li><li>把异常存为案例</li></ul></div>
+    <div class="note"><h4 class="purple">AI 做</h4><ul><li>按计划值守、解释判断</li><li>异常提醒（延迟/数据缺失/违规）</li><li>准备「上实盘」的证据包</li></ul></div>
+  </div>
+</section>
+
+<!-- ===================== 09 实盘 ===================== -->
+<section class="block" id="p9">
+  <div class="step-head">
+    <span class="step-no">08</span>
+    <div>
+      <h2>实盘：系统出建议，人按下单</h2>
+      <p>真钱是最后一道门。v0.1 只做「半自动」：系统提案、账户级风控、人确认；全自动是后置权限。</p>
+    </div>
+    <span class="ai-badge green">人工确认</span>
+  </div>
+
+  <div class="frame">
+    <div class="frame-bar"><span class="dots"><i></i><i></i><i></i></span><b>真实账户 · 订单建议</b><span class="right"><span class="wf-chip red">真实资金</span><span class="wf-chip">计划 v4 · 只读观察</span></span></div>
+    <div class="frame-body split" style="grid-template-columns:1.1fr .9fr">
+      <div class="wf">
+        <div class="wf-card" style="border-left:3px solid var(--red)">
+          <div class="wf-between"><span class="wf-title">订单建议 · BUY 平安地产 2000 股 @12.34</span><span class="wf-chip orange">待确认</span></div>
+          <p class="wf-muted" style="margin-top:4px">来源：v4 · 09:42 盘中执行 · 阶段运行 RUN-1113-SIG-041</p>
+          <div class="wf-hr" style="margin:8px 0"></div>
+          <div class="wf" style="gap:5px">
+            <div class="wf-check"><b>理由：</b>地产 #1 + 龙头 2 板 + 量比 2.9，四个条件同时满足。</div>
+            <div class="wf-check"><b>仓位：</b>买入后单票 24.7%，低于上限 25%。</div>
+            <div class="wf-check"><b>风控：</b>账户级风控通过；T+1 可卖；现金充足。</div>
+            <div class="wf-check"><b>失效：</b>若 11:30 前板块跌出前 8，建议自动作废。</div>
+          </div>
+          <div class="wf-row" style="margin-top:10px">
+            <span class="wf-btn red">确认下单</span><span class="wf-btn ghost">拒绝</span><span class="wf-btn ghost">改数量</span>
+          </div>
+        </div>
+        <div class="wf-card soft">
+          <div class="wf-between"><span class="wf-small">全自动交易</span><span class="wf-chip">未开启 · 需单独授权</span></div>
+          <p class="wf-muted" style="margin-top:4px">开启前需要：券商接口、资金上限、单日亏损熔断、人工复核记录。v0.1 不提供。</p>
+        </div>
+      </div>
+
+      <div class="wf">
+        <div class="wf-card">
+          <div class="wf-title">账户级风控（每次下单都过）</div>
+          <div class="checklist" style="margin-top:6px">
+            <div class="check"><span class="box">✓</span><span>单票 ≤25%（24.7%）</span></div>
+            <div class="check"><span class="box">✓</span><span>总仓位 ≤80%（41%）</span></div>
+            <div class="check"><span class="box">✓</span><span>当日亏损未触发 -3% 熔断</span></div>
+            <div class="check"><span class="box">✓</span><span>来源计划有效、未换版、未退役</span></div>
+          </div>
+        </div>
+        <div class="wf-card soft">
+          <div class="wf-title">Kill switch</div>
+          <p class="wf-muted" style="margin-top:3px">一键暂停计划、撤销未成交订单、禁止新开仓；已成交持仓按规则管理。</p>
+          <div class="wf-row" style="margin-top:6px"><span class="wf-btn ghost">暂停全部真实计划</span></div>
+        </div>
+        <div class="side-note">每一笔真实订单都带完整来源：系统 / 版本 / 计划 / 阶段运行 / 触发方式；账户收益与系统归因分开统计。</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <div class="note"><h4>用户看到</h4><ul><li>建议的完整理由与来源</li><li>账户级风控逐项结果</li><li>确认 / 拒绝 / 改数量</li></ul></div>
+    <div class="note"><h4>用户做</h4><ul><li>确认后才产生真实订单</li><li>随时暂停 / 熔断</li><li>全自动需单独授权</li></ul></div>
+    <div class="note"><h4 class="purple">AI 做</h4><ul><li>生成建议、解释理由</li><li>提示过期/失效条件</li><li>绝不替用户点「确认下单」</li></ul></div>
+  </div>
+</section>
+
+<!-- ===================== 10 AI 与对象 ===================== -->
+<section class="block" id="p10">
+  <div class="step-head">
+    <span class="step-no">09</span>
+    <div>
+      <h2>AI 在每一层能做什么，不能做什么</h2>
+      <p>把「AI 可介入」写成权限矩阵，而不是一句口号。</p>
+    </div>
+    <span class="ai-badge purple">边界</span>
+  </div>
+
+  <div class="frame">
+    <div class="frame-bar"><span class="dots"><i></i><i></i><i></i></span><b>AI 权限矩阵</b><span class="right">默认「每次确认」，高风险动作永远人工</span></div>
+    <div class="frame-body">
+      <table class="tbl">
+        <tr><th style="width:16%">阶段</th><th style="width:30%">AI 能做</th><th style="width:30%">AI 不能做</th><th>人的动作</th></tr>
+        <tr><td><b>创建即定义</b></td><td>访谈、结构化、找缺口、起草方法卡；改草稿、补规则、解释冲突、生成 diff</td><td>替用户决定交易偏好；静默覆盖；改已发布版本</td><td>回答问题、应用/暂不</td></tr>
+        <tr><td><b>执行</b></td><td>按计划看盘、解释每轮判断、异常提醒</td><td>绕过风控、改仓位上限</td><td>暂停、接管、手动下单</td></tr>
+        <tr><td><b>验证</b></td><td>发起模拟、归因差异、建议下一个实验</td><td>挑样本、隐藏失败实验</td><td>决定信不信、是否发布</td></tr>
+        <tr><td><b>发布</b></td><td>检查证据、起草发布说明与回滚条件</td><td>按「确认发布」</td><td>确认发布 / 回滚</td></tr>
+        <tr><td><b>实盘</b></td><td>生成建议、解释、监控、告警</td><td>自动确认真实订单</td><td>确认下单 / 熔断</td></tr>
+      </table>
+      <div class="wf-hr" style="margin:11px 0 9px"></div>
+      <div class="wf-between">
+        <b style="font-size:12px">权限不是全局开关，是动作矩阵</b>
+        <span class="wf-muted" style="font-size:9.5px">全局模式只是预设；服务端按动作 × 对象 × 环境裁决</span>
+      </div>
+      <table class="tbl cap" style="margin-top:6px">
+        <tr><th>动作</th><th class="c">每次确认</th><th class="c">自动</th><th class="c">完全</th><th class="c">人</th></tr>
+        <tr><td>读系统 / 回看运行</td><td class="c yes">✓</td><td class="c yes">✓</td><td class="c yes">✓</td><td class="c yes">✓</td></tr>
+        <tr><td>改草稿 / 补规则</td><td class="c prop">提案</td><td class="c yes">✓</td><td class="c yes">✓</td><td class="c yes">✓</td></tr>
+        <tr><td>跑单日 / 批量模拟</td><td class="c prop">提案</td><td class="c yes">✓</td><td class="c yes">✓</td><td class="c yes">✓</td></tr>
+        <tr><td>发起 A/B 实验</td><td class="c prop">提案</td><td class="c yes">✓</td><td class="c yes">✓</td><td class="c yes">✓</td></tr>
+        <tr><td>删除节点 / 覆盖草稿</td><td class="c prop">提案</td><td class="c ask">问</td><td class="c yes">✓ 可撤销</td><td class="c yes">✓</td></tr>
+        <tr><td>发布版本</td><td class="c no">✗</td><td class="c no">✗</td><td class="c no">✗</td><td class="c yes">✓</td></tr>
+        <tr><td>部署到模拟盘</td><td class="c no">✗</td><td class="c ask">问</td><td class="c yes">✓ 可停</td><td class="c yes">✓</td></tr>
+        <tr><td>真实下单</td><td class="c no">✗</td><td class="c no">✗</td><td class="c no">✗</td><td class="c yes">✓ 确认</td></tr>
+        <tr><td>改风控上限</td><td class="c no">✗</td><td class="c no">✗</td><td class="c no">✗</td><td class="c yes">✓</td></tr>
+        <tr><td>跨系统 / 跨账户</td><td class="c no">✗</td><td class="c no">✗</td><td class="c no">✗</td><td class="c">单独授权</td></tr>
+      </table>
+      <p class="wf-muted" style="margin-top:5px;font-size:9.5px">✓ 直接执行；提案 = 生成待确认；问 = 平台风险底线要求确认（AI 可多问，不能少问）；✗ 不允许。会话绑定当前系统/账户，跨系统需显式授权。</p>
+      <div class="wf-row" style="margin-top:8px;flex-wrap:wrap">
+        <span class="wf-chip blue">🛡 每次确认：每次写入都问</span>
+        <span class="wf-chip">⚡ 自动：低风险不问，高风险问</span>
+        <span class="wf-chip purple">🔓 完全：沙箱内不问</span>
+        <span class="wf-chip red">发布 / 真钱 / 风控 / 跨系统：任何模式都锁人工</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="split" style="margin-top:12px">
+    <div class="wf-card">
+      <div class="wf-title">对象关系（界面背后只有这几个东西）</div>
+      <div class="wf" style="gap:5px;margin-top:7px">
+        <div class="wf-small"><b>交易系统</b> → 多个 <b>修订</b>（不可变）→ 某个修订被标为 <b>发布版</b></div>
+        <div class="wf-small"><b>运行</b>：一次阶段执行，冻结输入 + 证据 + 产物；运行状态存在 run 里</div>
+        <div class="wf-small"><b>节点不存 status</b>：定义状态由内容 + 修订/发布推导；AI 生成状态在 job 里</div>
+        <div class="wf-small"><b>实验</b>：同一批运行案例上的 A/B 两个分支</div>
+        <div class="wf-small"><b>运行计划</b>：发布版 + 账户 + 权限 + 触发 + 风控</div>
+        <div class="wf-small"><b>账户</b>：模拟/真实，订单/成交/账本/归因</div>
+      </div>
+      <p class="wf-muted" style="margin-top:7px">时间线（编辑）、结构图/血缘（检查）、驾驶舱、对比页，都是这些对象的不同视图。</p>
+    </div>
+    <div class="wf-card" style="border-left:3px solid var(--orange)">
+      <div class="wf-title">还差 5 个决定</div>
+      <div class="wf" style="gap:4px;margin-top:6px">
+        <div class="wf-small">1. 盘中节奏：LLM 只在检查点/触发时，还是每 5 分钟？</div>
+        <div class="wf-small">2. 历史数据：从今天开始归档分钟线，还是先日级回放？</div>
+        <div class="wf-small">3. 「更好」的口径：收益 / 回撤 / 胜率 / 纪律，谁优先？</div>
+        <div class="wf-small">4. 实盘边界：先半自动确认，还是一开始就全自动？</div>
+        <div class="wf-small">5. 执行界面：全屏驾驶舱，还是嵌在时间线里？</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<div class="footer-note">
+  <b>阅读方式：</b>从上往下就是李四的一次完整迭代：创建即定义 → 单日 → 一月 → 对比 → 改进 → 发布 → 模拟盘 → 实盘。
+  每一步都标了「用户看到 / 用户做 / AI 做」。这份文档先确认交互，再决定改哪个原型。
+</div>
+
+<script>
+  const links = [...document.querySelectorAll('.journey a')];
+  const sections = links.map(a => document.querySelector(a.getAttribute('href')));
+  const spy = () => {
+    const y = window.scrollY + 90;
+    let active = 0;
+    sections.forEach((s, i) => { if (s && s.offsetTop <= y) active = i; });
+    links.forEach((a, i) => a.classList.toggle('on', i === active));
+  };
+  window.addEventListener('scroll', spy, { passive: true });
+  spy();
+</script>
+</body>
+</html>

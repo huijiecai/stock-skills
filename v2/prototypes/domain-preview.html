@@ -1,0 +1,932 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>领域设计 · 输入-执行-输出 · 验法</title>
+<style>
+  :root {
+    --p-blue: #2457d6; --p-blue-soft: #eaf0ff;
+    --p-teal: #0e8f86; --p-teal-soft: #e8f7f5;
+    --p-orange: #c2701d; --p-orange-soft: #fff4e3;
+    --p-green: #12805c; --p-green-soft: #e9f7f0;
+    --p-red: #c43d35; --p-red-soft: #fdeeed;
+    --p-purple: #6d3fc0; --p-purple-soft: #f1ebfd;
+    --p-yellow: #8a6d1a; --p-yellow-soft: #fdf6df;
+    --p-ink: #172333; --p-muted: #566374; --p-soft: #8293a8;
+    --p-line: #e5e8ee; --p-line-strong: #cbd3df; --p-surface: #f7f9fc;
+    --c-def: var(--p-blue); --c-plan: var(--p-purple); --c-mat: var(--p-orange);
+    --c-asset: var(--p-teal); --c-eval: var(--p-yellow); --c-ledger: var(--p-red);
+    --c-market: #64748b; --c-run: #26384d;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    color: var(--p-ink); background: var(--p-surface); font-size: 13px; line-height: 1.65; }
+  .mono { font-family: "DM Mono", ui-monospace, monospace; }
+  header.app { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 20px;
+    height: 56px; padding: 0 28px; background: rgba(255,255,255,.94);
+    border-bottom: 1px solid var(--p-line); backdrop-filter: blur(18px); }
+  header.app .brand { display: flex; align-items: center; gap: 9px; font-weight: 700; }
+  header.app .brand .logo { display: grid; place-items: center; width: 26px; height: 26px;
+    border-radius: 7px; color: #fff; background: var(--p-blue); font-size: 13px; }
+  header.app nav { display: flex; gap: 4px; flex-wrap: wrap; }
+  header.app nav button { height: 34px; padding: 0 13px; border: 0; border-radius: 8px;
+    background: transparent; color: var(--p-muted); font-size: 12.5px; font-weight: 600; cursor: pointer; }
+  header.app nav button.active { color: var(--p-blue); background: var(--p-blue-soft); }
+  header.app .spacer { flex: 1; }
+
+  main { max-width: 1200px; margin: 0 auto; padding: 24px 28px 90px; }
+  .page-intro h1 { font-size: 23px; letter-spacing: -.5px; }
+  .page-intro p { margin-top: 5px; color: var(--p-muted); font-size: 12.5px; }
+  .view-tabs { display: flex; gap: 3px; margin: 20px 0 16px; padding: 3px;
+    border: 1px solid var(--p-line); border-radius: 10px; background: #fff; width: fit-content; flex-wrap: wrap; }
+  .view-tabs button { height: 33px; padding: 0 15px; border: 0; border-radius: 8px; background: transparent;
+    color: var(--p-muted); font-size: 12px; font-weight: 600; cursor: pointer; }
+  .view-tabs button.active { color: #fff; background: var(--p-ink); }
+  section.view { display: none; }
+  section.view.show { display: block; animation: fade .25s ease; }
+  @keyframes fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; } }
+
+  .card { border: 1px solid var(--p-line); border-radius: 10px; background: #fff; padding: 18px 20px; margin-bottom: 14px; }
+  .card h3 { font-size: 14px; margin-bottom: 4px; }
+  .card .sub { color: var(--p-soft); font-size: 12px; }
+  .tag { display: inline-flex; align-items: center; height: 21px; padding: 0 8px;
+    border-radius: 6px; font-size: 11px; font-weight: 700; white-space: nowrap; }
+  .caption { margin: 4px 0 14px; padding: 10px 14px; border-left: 3px solid var(--p-blue);
+    color: var(--p-muted); background: #fff; border-radius: 0 8px 8px 0; font-size: 12.5px; }
+
+  table.plain { width: 100%; border-collapse: collapse; font-size: 12.3px; background: #fff; }
+  table.plain th { text-align: left; color: #fff; background: var(--c-run); font-size: 11px; font-weight: 700; padding: 8px 11px; }
+  table.plain td { padding: 10px 11px; border-bottom: 1px solid #eef1f5; vertical-align: top; }
+  table.plain tr:last-child td { border-bottom: 0; }
+
+  .step3 { display: grid; grid-template-columns: 1fr auto 1fr auto 1fr; gap: 10px; align-items: stretch; margin-bottom: 14px; }
+  .step3 .phase { border-radius: 10px; padding: 13px 15px; border: 1px solid var(--p-line); background: #fff; }
+  .step3 .phase h4 { font-size: 13px; margin-bottom: 6px; }
+  .step3 .phase p { font-size: 11.8px; color: var(--p-muted); }
+  .step3 .sep { align-self: center; font-size: 18px; color: var(--p-line-strong); font-weight: 700; }
+
+  .ui-frame { border: 1px solid var(--p-line); border-radius: 10px; overflow: hidden; background: #fff; }
+  .ui-frame .bar { display: flex; align-items: center; gap: 8px; padding: 9px 14px;
+    background: #fbfcfe; border-bottom: 1px solid var(--p-line); font-size: 12px; font-weight: 700; }
+  .ui-frame .bar .dot { width: 9px; height: 9px; border-radius: 3px; }
+  .ui-frame .inner { padding: 14px 16px; }
+
+  .filters { display: flex; gap: 6px; margin-bottom: 12px; flex-wrap: wrap; }
+  .filters button { height: 27px; padding: 0 12px; border: 1px solid var(--p-line); border-radius: 8px;
+    background: #fff; color: var(--p-muted); font-size: 11.5px; font-weight: 600; cursor: pointer; }
+  .filters button.on { border-color: var(--c-asset); color: var(--c-asset); background: var(--p-teal-soft); }
+  .asset-card { display: flex; align-items: center; gap: 14px; border: 1px solid var(--p-line);
+    border-left: 4px solid var(--c-asset); border-radius: 10px; background: #fff; padding: 12px 15px; margin-bottom: 10px; }
+  .asset-card .body { flex: 1; min-width: 0; }
+  .asset-card .body b { font-size: 13px; }
+  .asset-card .body .meta { color: var(--p-soft); font-size: 11px; margin-top: 2px; }
+  .asset-card .body .used { color: var(--p-muted); font-size: 11px; margin-top: 4px; }
+  .btn { height: 28px; padding: 0 12px; border-radius: 7px; border: 1px solid var(--p-line-strong);
+    background: #fff; color: var(--p-muted); font-size: 11.5px; font-weight: 600; cursor: pointer; }
+  .btn.primary { border-color: var(--c-asset); color: #fff; background: var(--c-asset); }
+
+  .tabsbar { display: flex; gap: 2px; border-bottom: 1px solid var(--p-line-strong); margin-bottom: 12px; }
+  .tabsbar span { padding: 7px 12px; font-size: 12px; color: var(--p-muted); }
+  .tabsbar span.on { color: var(--p-blue); border-bottom: 2px solid var(--p-blue); font-weight: 700; }
+
+  .memo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 12px; }
+  .memo { border: 1px solid var(--p-line); border-radius: 10px; background: #fff; padding: 13px 16px; display: flex; gap: 12px; align-items: baseline; }
+  .memo .pair { flex: 0 0 148px; font-weight: 800; font-size: 12.5px; }
+  .memo .line { color: var(--p-muted); font-size: 12px; }
+  .verdict { border: 2px solid var(--c-run); border-radius: 12px; background: #fff; padding: 18px 20px; font-size: 13.5px; }
+
+  svg text { font-family: -apple-system, "PingFang SC", sans-serif; }
+  .legend { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; font-size: 11.5px; color: var(--p-muted); }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+</style>
+</head>
+<body>
+
+<header class="app">
+  <div class="brand"><span class="logo">验</span>验法 · 领域设计（输入-执行-输出）</div>
+  <nav>
+    <button data-view="diagram" class="active">① 一张总图</button>
+    <button data-view="input">② 输入</button>
+    <button data-view="exec">③ 执行</button>
+    <button data-view="output">④ 输出</button>
+    <button data-view="user">⑤ 用户看到什么</button>
+    <button data-view="personas">⑥ 用户场景走查</button>
+    <button data-view="storage">⑦ 存储层（表）</button>
+    <button data-view="memo">⑧ 备忘</button>
+  </nav>
+  <div class="spacer"></div>
+</header>
+
+<main>
+  <div class="page-intro">
+    <h1>整个设计，就是「输入 → 执行 → 输出」这一条线</h1>
+    <p>左边是输入从哪来，中间是一次执行发生了什么，右边是输出去哪了。阅读顺序：① 总图 → ②③④ 三段 → ⑤ 界面 → <b>⑥ 六用户走查（验收基准）</b> → ⑦ 存储 → ⑧ 备忘。</p>
+  </div>
+
+  <div class="view-tabs">
+    <button data-view="diagram" class="active">① 一张总图</button>
+    <button data-view="input">② 输入：执行前</button>
+    <button data-view="exec">③ 执行：一次运行</button>
+    <button data-view="output">④ 输出：执行后</button>
+    <button data-view="user">⑤ 用户看到什么</button>
+    <button data-view="personas">⑥ 用户场景走查</button>
+    <button data-view="storage">⑦ 存储层（表）</button>
+    <button data-view="memo">⑧ 备忘</button>
+  </div>
+
+  <!-- ============ ① 总图 ============ -->
+  <section class="view show" id="view-diagram">
+    <div class="caption">
+      看图方法：<b>左列是输入的"老家"</b>（各有各的住处）→ <b>中间是一次执行</b>（开始时把输入锁进来，结束时把输出生出来）→ <b>右列是输出的"去处"</b>。箭头上的字 = 系统自动做的事，<b>用户从始至终不做任何"分类"动作</b>。
+    </div>
+    <div class="card" style="padding:10px">
+      <svg viewBox="0 0 1140 620" width="100%" role="img" aria-label="领域关系总图">
+        <defs>
+          <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="#8293a8"/>
+          </marker>
+          <marker id="arB" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="#2457d6"/>
+          </marker>
+        </defs>
+
+        <!-- ===== 中间：一次执行 ===== -->
+        <rect x="455" y="96" width="260" height="440" rx="12" fill="#fff" stroke="#26384d" stroke-width="2"/>
+        <rect x="455" y="96" width="260" height="36" rx="12" fill="#26384d"/>
+        <rect x="455" y="120" width="260" height="12" fill="#26384d"/>
+        <text x="585" y="119" text-anchor="middle" fill="#fff" font-size="13" font-weight="800">运行 #31 · 09-20 09:35 · 信号阶段</text>
+
+        <text x="475" y="160" font-size="11" font-weight="800" fill="#566374">📥 输入区（开始那一刻全部锁定）</text>
+        <g font-size="11.5">
+          <rect x="475" y="170" width="220" height="30" rx="7" fill="#eaf0ff"/>
+          <text x="487" y="189" fill="#2457d6" font-weight="700">🏷️ 定义指针：系统v3 · 指令v3</text>
+          <rect x="475" y="206" width="220" height="30" rx="7" fill="#fff4e3"/>
+          <text x="487" y="225" fill="#c2701d" font-weight="700">📄 自选池快照 · 29只</text>
+          <rect x="475" y="242" width="220" height="30" rx="7" fill="#eef1f5"/>
+          <text x="487" y="261" fill="#64748b" font-weight="700">📈 行情切片 @09:35（完整拷贝）</text>
+          <rect x="475" y="278" width="220" height="30" rx="7" fill="#e8f7f5"/>
+          <text x="487" y="297" fill="#0e8f86" font-weight="700">📦 上游资产：候选清单 #A88</text>
+          <rect x="475" y="314" width="220" height="30" rx="7" fill="#fdf6df"/>
+          <text x="487" y="333" fill="#8a6d1a" font-weight="700">💬 你的回答："今天盯地产"</text>
+        </g>
+
+        <text x="475" y="372" font-size="11" font-weight="800" fill="#566374">⚙️ 执行：指令 → 模型/工具</text>
+        <rect x="475" y="382" width="220" height="28" rx="7" fill="#f7f9fc" stroke="#e5e8ee"/>
+        <text x="585" y="400" text-anchor="middle" font-size="11" fill="#566374">结束即封存 sealed · 永不可改</text>
+
+        <text x="475" y="436" font-size="11" font-weight="800" fill="#566374">📤 输出区（🔒 不可变）</text>
+        <g font-size="11.5">
+          <rect x="475" y="446" width="220" height="28" rx="7" fill="#e8f7f5"/>
+          <text x="487" y="464" fill="#0e8f86" font-weight="700">🔒 信号清单 · 2条建议</text>
+          <rect x="475" y="480" width="220" height="28" rx="7" fill="#e8f7f5"/>
+          <text x="487" y="498" fill="#0e8f86" font-weight="700">🔒 盘前分析报告</text>
+        </g>
+
+        <text x="475" y="527" font-size="11" font-weight="800" fill="#566374">✍️ 评价区（只可追加）</text>
+        <rect x="475" y="536" width="220" height="26" rx="7" fill="#fdf6df"/>
+        <text x="487" y="553" font-size="11" fill="#8a6d1a">你 09-20 晚："⭐⭐ 量比阈值偏松"</text>
+
+        <!-- ===== 上：计划 ===== -->
+        <rect x="490" y="14" width="190" height="52" rx="10" fill="#fff" stroke="#6d3fc0" stroke-width="1.6"/>
+        <text x="585" y="36" text-anchor="middle" font-size="12.5" font-weight="800" fill="#6d3fc0">计划 · 每个交易日 09:35</text>
+        <text x="585" y="54" text-anchor="middle" font-size="10.5" fill="#8293a8">定时开关 · 只引用冻结的发布版</text>
+        <line x1="585" y1="66" x2="585" y2="92" stroke="#8293a8" stroke-width="1.6" marker-end="url(#ar)"/>
+        <text x="594" y="84" font-size="10.5" fill="#8293a8">自动触发</text>
+
+        <!-- ===== 左列：输入的老家 ===== -->
+        <text x="115" y="40" text-anchor="middle" font-size="12" font-weight="800" fill="#566374">输入的老家（执行前就存在）</text>
+
+        <rect x="30" y="60" width="180" height="56" rx="10" fill="#fff" stroke="#2457d6" stroke-width="1.6"/>
+        <text x="120" y="83" text-anchor="middle" font-size="12.5" font-weight="800" fill="#2457d6">定义域</text>
+        <text x="120" y="101" text-anchor="middle" font-size="10.5" fill="#8293a8">系统·阶段·发布版本（版本历史）</text>
+
+        <rect x="30" y="150" width="180" height="56" rx="10" fill="#fff" stroke="#c2701d" stroke-width="1.6"/>
+        <text x="120" y="173" text-anchor="middle" font-size="12.5" font-weight="800" fill="#c2701d">材料 · 当前值</text>
+        <text x="120" y="191" text-anchor="middle" font-size="10.5" fill="#8293a8">自选池 ✏️ 平时随便改</text>
+
+        <rect x="30" y="240" width="180" height="56" rx="10" fill="#fff" stroke="#64748b" stroke-width="1.6"/>
+        <text x="120" y="263" text-anchor="middle" font-size="12.5" font-weight="800" fill="#64748b">外部行情库</text>
+        <text x="120" y="281" text-anchor="middle" font-size="10.5" fill="#8293a8">astock / 全量正本（不是我们的）</text>
+
+        <rect x="30" y="330" width="180" height="56" rx="10" fill="#fff" stroke="#0e8f86" stroke-width="1.6"/>
+        <text x="120" y="353" text-anchor="middle" font-size="12.5" font-weight="800" fill="#0e8f86">上次运行 #30</text>
+        <text x="120" y="371" text-anchor="middle" font-size="10.5" fill="#8293a8">候选清单 🔒（早已封存）</text>
+
+        <rect x="30" y="452" width="180" height="56" rx="10" fill="#fff" stroke="#26384d" stroke-width="1.6"/>
+        <text x="120" y="475" text-anchor="middle" font-size="12.5" font-weight="800" fill="#26384d">你</text>
+        <text x="120" y="493" text-anchor="middle" font-size="10.5" fill="#8293a8">维护材料 · 选输入 · 写复盘</text>
+
+        <!-- 左列箭头 -->
+        <path d="M 210 88 C 320 88, 360 185, 473 185" fill="none" stroke="#8293a8" stroke-width="1.5" marker-end="url(#ar)"/>
+        <text x="316" y="128" font-size="10.5" fill="#566374">记指针"用v3"（不复制）</text>
+
+        <path d="M 210 178 C 300 178, 370 221, 473 221" fill="none" stroke="#8293a8" stroke-width="1.5" marker-end="url(#ar)"/>
+        <text x="296" y="168" font-size="10.5" fill="#566374">当刻复制一份锁进运行</text>
+
+        <path d="M 210 268 C 300 268, 370 257, 473 257" fill="none" stroke="#8293a8" stroke-width="1.5" marker-end="url(#ar)"/>
+        <text x="284" y="252" font-size="10.5" fill="#566374">读取的切片完整拷贝</text>
+
+        <path d="M 210 358 C 300 358, 370 300, 473 293" fill="none" stroke="#8293a8" stroke-width="1.5" marker-end="url(#ar)"/>
+        <text x="286" y="342" font-size="10.5" fill="#566374">引用 id（本来就锁着）</text>
+
+        <!-- 你 → 材料（维护） -->
+        <path d="M 120 452 L 120 206" fill="none" stroke="#c2701d" stroke-width="1.4" stroke-dasharray="4 4" marker-end="url(#ar)"/>
+        <text x="36" y="432" font-size="10.5" fill="#c2701d">平时维护</text>
+
+        <!-- 你 → 运行（选输入/答问题/写评价） -->
+        <path d="M 210 480 C 330 480, 380 560, 473 549" fill="none" stroke="#26384d" stroke-width="1.5" marker-end="url(#ar)"/>
+        <text x="252" y="528" font-size="10.5" fill="#26384d">运行前选输入/答问题 · 事后写复盘</text>
+
+        <!-- ===== 右列：输出的去处 ===== -->
+        <text x="965" y="40" text-anchor="middle" font-size="12" font-weight="800" fill="#566374">输出的去处（执行后才诞生）</text>
+
+        <rect x="855" y="70" width="230" height="60" rx="10" fill="#e8f7f5" stroke="#0e8f86" stroke-width="1.8"/>
+        <text x="970" y="94" text-anchor="middle" font-size="12.5" font-weight="800" fill="#0e8f86">资产库</text>
+        <text x="970" y="112" text-anchor="middle" font-size="10.5" fill="#566374">🔒 产物：清单/报告/建议 · 只能看·引用</text>
+
+        <rect x="855" y="180" width="230" height="60" rx="10" fill="#fdeeed" stroke="#c43d35" stroke-width="1.8"/>
+        <text x="970" y="204" text-anchor="middle" font-size="12.5" font-weight="800" fill="#c43d35">账本（账户页）</text>
+        <text x="970" y="222" text-anchor="middle" font-size="10.5" fill="#566374">订单 → 成交 · 只追加 · 世界确认</text>
+
+        <rect x="855" y="300" width="230" height="66" rx="10" fill="#fff" stroke="#2457d6" stroke-width="1.6" stroke-dasharray="6 4"/>
+        <text x="970" y="324" text-anchor="middle" font-size="12.5" font-weight="800" fill="#2457d6">未来的运行 #45</text>
+        <text x="970" y="342" text-anchor="middle" font-size="10.5" fill="#566374">改完指令后"同条件重跑"：</text>
+        <text x="970" y="356" text-anchor="middle" font-size="10.5" fill="#566374">引用 #31 锁的同一批输入快照</text>
+
+        <!-- 右列箭头 -->
+        <path d="M 715 460 C 790 460, 810 130, 853 105" fill="none" stroke="#8293a8" stroke-width="1.5" marker-end="url(#ar)"/>
+        <text x="742" y="404" font-size="10.5" fill="#566374">自动入库</text>
+
+        <path d="M 715 478 C 800 478, 820 240, 853 218" fill="none" stroke="#8293a8" stroke-width="1.5" marker-end="url(#ar)"/>
+        <text x="738" y="300" font-size="10.5" fill="#566374">建议被确认 → 订单成交</text>
+
+        <path d="M 853 333 C 790 333, 770 240, 717 232" fill="none" stroke="#2457d6" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#arB)"/>
+        <text x="726" y="358" font-size="10.5" fill="#2457d6">历史输入引用</text>
+      </svg>
+      <div class="legend">
+        <span><i style="background:var(--c-def)"></i>定义</span>
+        <span><i style="background:var(--c-plan)"></i>计划</span>
+        <span><i style="background:var(--c-mat)"></i>材料</span>
+        <span><i style="background:var(--c-market)"></i>行情(外部)</span>
+        <span><i style="background:var(--c-asset)"></i>资产</span>
+        <span><i style="background:var(--c-ledger)"></i>账本</span>
+        <span><i style="background:var(--c-eval)"></i>评价</span>
+        <span><i style="background:var(--c-run)"></i>一次执行</span>
+        <span>虚线箭头 = 平时动作 / 未来动作；实线箭头 = 运行时自动发生</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ ② 输入 ============ -->
+  <section class="view" id="view-input">
+    <div class="caption">执行前存在的所有东西。核心一句话：<b>会跟着时间变的（材料、行情），执行那一刻复制一份锁死；本来就不可变的（定义版本、上游资产），只记引用不复制。</b></div>
+    <div class="card" style="padding:0;overflow-x:auto">
+      <table class="plain">
+        <tr><th>输入的东西</th><th>平时住哪</th><th>执行那一刻系统做什么</th><th>为什么这么处理</th></tr>
+        <tr><td><b style="color:var(--c-def)">系统/阶段定义</b></td>
+            <td>定义域的版本历史（草稿→发布冻结）</td>
+            <td>记一行指针："本次用的是 v3"</td>
+            <td>定义有自己的家和版本管理，不需要复制；事后能查到 v3 原文</td></tr>
+        <tr><td><b style="color:var(--c-mat)">自选池等材料</b></td>
+            <td>材料表（当前值，你随时可改 ✏️）</td>
+            <td><b>把当刻内容完整复制</b>成快照，锁进运行</td>
+            <td>你以后改池子，不能改写历史——9-20 用了哪 29 只必须永久可查</td></tr>
+        <tr><td><b style="color:var(--c-market)">行情数据</b></td>
+            <td>外部行情库（astock，正本不是我们的）</td>
+            <td><b>把实际读取的切片完整拷贝</b>，锁进运行（不只记时间戳）</td>
+            <td>数据源会修订历史（复权/更正/补数），事后重查凑不回同一份数据</td></tr>
+        <tr><td><b style="color:var(--c-asset)">上游产物</b>（如候选清单）</td>
+            <td>挂在产生它的那次运行下（🔒 早已封存）</td>
+            <td>只记资产 id 引用</td>
+            <td>它本来就不可变，引用即安全，还天然形成"谁用了谁"的链条</td></tr>
+        <tr><td><b style="color:var(--c-eval)">你当场回答的问题</b>（"今天盯地产"）</td>
+            <td>无处（执行前刚打的字）</td>
+            <td>原文锁进运行</td>
+            <td>它是本次判断的一部分，缺了它无法解释当时的结论</td></tr>
+      </table>
+    </div>
+    <div class="caption">输入区一旦锁定，任何人任何时候不能再动——这就是"复现"的地基：9-20 那次判断看到的世界，永远原样保存着。</div>
+  </section>
+
+  <!-- ============ ③ 执行 ============ -->
+  <section class="view" id="view-exec">
+    <div class="caption">执行只做一件事：<b>把"当时怎么判断的"变成完整档案</b>。谁触发、经历什么状态、什么时候封死。</div>
+    <div class="card">
+      <h3>一次执行的生命周期</h3>
+      <div class="step3" style="margin-top:12px">
+        <div class="phase" style="border-top:3px solid var(--c-plan)"><h4>① 触发</h4><p>计划定时触发（每个交易日 09:35）<br>或 你手动点"运行"（可挑历史输入）</p></div>
+        <div class="sep">→</div>
+        <div class="phase" style="border-top:3px solid var(--c-def)"><h4>② 锁输入</h4><p>按左表规则把材料/行情快照、定义指针、上游引用、你的回答全部锁死，算出基准哈希</p></div>
+        <div class="sep">→</div>
+        <div class="phase" style="border-top:3px solid var(--c-asset)"><h4>③ 跑 + 封存</h4><p>执行指令（模型/工具调用全留痕）→ 产出写入 → 状态终态 → <b>sealed 封存，永不许改</b></p></div>
+      </div>
+      <table class="plain">
+        <tr><th>状态</th><th>含义</th><th>允许的操作</th></tr>
+        <tr><td class="mono">queued / running</td><td>排队中 / 执行中</td><td>可取消</td></tr>
+        <tr><td class="mono">succeeded / failed / cancelled</td><td>终态</td><td>只读。数据库触发器兜底：改不了、删不掉、也塞不进新数据</td></tr>
+      </table>
+      <p class="sub" style="margin-top:10px">封存后连"补一条评价"都不行——评价是独立的追加表，不碰运行事实。这是证据的硬度。</p>
+    </div>
+    <div class="card">
+      <h3>一次执行的两个时间（回测的语义地基）</h3>
+      <table class="plain" style="margin-top:10px">
+        <tr><th></th><th>是什么</th><th>例子</th></tr>
+        <tr><td><b>执行时刻</b> <span class="mono">started_at</span></td><td>物理世界什么时候点的运行</td><td>11-07 10:03 你按的按钮</td></tr>
+        <tr><td><b>交易日</b> <span class="mono">trading_date</span></td><td><b>这次判断属于哪一天的世界</b>——指令里所有相对时间词（"昨天/今日/近5日"）的锚点</td><td>回测 11-01 时，"昨天首板"= 10-31 的首板，不是 11-06 的</td></tr>
+      </table>
+      <p class="sub" style="margin-top:8px"><b>交易日的三种来路</b>：①实时跑=今天（默认，cutoff 取实时）；②回测/历史跑=运行面板选日期（同一套指令锚到不同日子各跑一遍=回测的全部）；③复现/对比跑=<b>继承被引用运行的交易日</b>（同条件对比的前提）。<b>图内共享</b>：整图运行所有节点共用同一交易日——人工节点挂起一晚再恢复，世界设定不变。<b>UI</b>：运行按钮旁一个日期选择器，默认今天。</p>
+      <p class="sub" style="margin-top:6px">两个诚实注记：① 回测时材料用<b>当前值</b>并如实快照（能看到用的是哪份，但不是"你当天的池子"，历史材料等版本功能）；② 数据源会修订历史（复权/补数），回测 ≠ 当时实跑——同批回测之间可严格对比（哈希相同），与"假如当天实跑"可能不同，这正是运行时存完整切片的原因。另：<b>同日多次运行</b>用 sequence 序号区分，资产库按日期翻时同日多版本并排展示（"第2次"）。</p>
+    </div>
+
+  </section>
+
+  <!-- ============ ④ 输出 ============ -->
+  <section class="view" id="view-output">
+    <div class="caption">执行后才诞生的东西，全部自动归位。核心一句话：<b>输出没有一种是需要你"保管"的——产物进库、建议进账本、评价你随手写，时间维度自动带上。</b></div>
+    <div class="card" style="padding:0;overflow-x:auto">
+      <table class="plain">
+        <tr><th>输出的东西</th><th>自动去哪</th><th>还能变吗</th><th>用户怎么用它</th></tr>
+        <tr><td><b style="color:var(--c-asset)">结果文档 / 清单</b>（候选清单、信号、报告）</td>
+            <td>资产库：挂在本次运行下，带 09-20 时间戳</td>
+            <td>永不能改 🔒</td>
+            <td>翻看、筛选、被下次运行引用为输入</td></tr>
+        <tr><td><b style="color:var(--c-asset)">交易建议</b>（"BUY 平安地产"）</td>
+            <td>先是产物；你确认后才生成订单</td>
+            <td>产物不可变；确认与否是你的动作</td>
+            <td>确认 → 进入账本；不确认 → 留档</td></tr>
+        <tr><td><b style="color:var(--c-ledger)">订单 / 成交</b></td>
+            <td>账本（账户页），只追加</td>
+            <td>不能改不能删，错了走反向记录</td>
+            <td>看钱的事实链：建议→订单→成交→资金</td></tr>
+        <tr><td><b style="color:var(--c-eval)">你的评价</b></td>
+            <td>运行详情底部的评价区</td>
+            <td>只可追加，不可改历史</td>
+            <td>复盘打字即可，是"你"对结果的发言</td></tr>
+      </table>
+    </div>
+    <div class="caption">时间维度不用管：每次运行自带日期，所有输出自动继承。所谓"按时间找东西" = 翻运行记录；"资产库" = 运行记录换一个按产物筛选的视角，不是新东西。</div>
+  </section>
+
+  <!-- ============ ⑤ 用户看到什么 ============ -->
+  <section class="view" id="view-user">
+    <div class="caption">最终用户的屏幕：<b>现状四屏（一~四，已建成或 M2 即建）+ 目标形态一屏（五，M3 画布）</b>。注意：界面上从头到尾没有"分类"这个动作——分类全部发生在系统内部。</div>
+
+    <div class="card">
+      <h3>屏幕一：平时改方法 → 系统工作区（已建成，就是你天天在用的）</h3>
+      <div class="ui-frame" style="margin-top:10px">
+        <div class="bar"><span class="dot" style="background:var(--p-blue)"></span>首板接力 · v3 · 有修改</div>
+        <div class="inner">
+          <div class="tabsbar"><span>概览</span><span>策略开发</span><span class="on">阶段编排</span><span>运行记录</span><span>发布版本</span></div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;font-size:11.5px;color:var(--p-muted)">
+            <span style="border:1px solid var(--p-line);border-radius:8px;padding:8px 12px;background:#fff">① 扫描 · 定时 工作日 09:00</span>
+            <span style="color:var(--p-line-strong);align-self:center">↓</span>
+            <span style="border:1px solid var(--p-line);border-radius:8px;padding:8px 12px;background:#fff">② 信号 · 手动</span>
+            <span style="border:1px dashed var(--p-line-strong);border-radius:8px;padding:8px 12px">＋ 添加阶段</span>
+          </div>
+          <p class="sub" style="margin-top:10px">在这里做的事：改定义（草稿）→ 满意了发布成冻结版本。这一层你已经完全熟悉。（目标形态下"策略开发"并入节点抽屉，见屏幕五。）</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>屏幕二：跑一次 / 看一次 → 运行详情页（M2 的核心新页面 = ① 图的中间那个框）</h3>
+      <div class="ui-frame" style="margin-top:10px">
+        <div class="bar"><span class="dot" style="background:var(--c-run)"></span>运行 #31 · 09-20 09:35 · 信号 · <span class="tag" style="color:var(--p-green);background:var(--p-green-soft)">成功</span></div>
+        <div class="inner" style="font-size:12px">
+          <p style="font-weight:800;color:var(--p-muted);margin-bottom:6px">📥 当时吃进的输入（全部锁定）</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+            <span style="border:1px solid var(--p-line);border-radius:7px;padding:5px 10px;background:var(--p-blue-soft);color:var(--c-def)">🏷️ v3 指令</span>
+            <span style="border:1px solid var(--p-line);border-radius:7px;padding:5px 10px;background:var(--p-orange-soft);color:var(--c-mat)">📄 自选池快照 29只</span>
+            <span style="border:1px solid var(--p-line);border-radius:7px;padding:5px 10px;background:#eef1f5;color:var(--c-market)">📈 行情切片@09:35</span>
+            <span style="border:1px solid var(--p-line);border-radius:7px;padding:5px 10px;background:var(--p-teal-soft);color:var(--c-asset)">📦 候选#A88</span>
+            <span style="border:1px solid var(--p-line);border-radius:7px;padding:5px 10px;background:var(--p-yellow-soft);color:var(--c-eval)">💬"盯地产"</span>
+          </div>
+          <p style="font-weight:800;color:var(--p-muted);margin-bottom:6px">📤 产出的东西（🔒）</p>
+          <div class="asset-card">
+            <span class="body"><b>🔒 信号清单</b><div class="meta mono">signal · 09-20 10:05</div>
+            <div class="used">→ 建议#P-1188 → 已成交（点开跳账户）</div></span>
+            <button class="btn">展开</button><button class="btn primary">用它在别处运行</button>
+          </div>
+          <p style="font-weight:800;color:var(--p-muted);margin:10px 0 6px">✍️ 评价（你来写，只可追加）</p>
+          <span style="color:var(--p-muted)">⭐⭐ "量比阈值偏松" · <button class="btn">＋ 追加复盘</button></span>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>屏幕三：翻历史结果 → 资产库（运行记录页点"只看产物"）</h3>
+      <div class="ui-frame" style="margin-top:10px">
+        <div class="inner">
+          <div class="filters">
+            <button class="on">阶段：全部</button><button>扫描</button><button>信号</button>
+            <button class="on" style="margin-left:8px">日期：9月</button>
+          </div>
+          <div class="asset-card">
+            <span class="body"><b>🔒 信号清单</b><div class="meta mono">信号#31 · 09-20</div><div class="used">2条建议 · 被使用：→成交 / →运行#45(对比)</div></span>
+            <button class="btn">查看</button><button class="btn primary">用它运行</button>
+          </div>
+          <div class="asset-card" style="margin-bottom:0">
+            <span class="body"><b>🔒 候选清单</b><div class="meta mono">扫描#30 · 09-20</div><div class="used">18只 · 被使用：→信号#31</div></span>
+            <button class="btn">查看</button><button class="btn primary">用它运行</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>屏幕四：看钱 → 账户页（计划 + 账本）</h3>
+      <div class="ui-frame" style="margin-top:10px">
+        <div class="inner" style="font-size:12px">
+          <div style="display:flex;align-items:center;gap:10px;border:1px solid var(--p-line);border-left:4px solid var(--c-plan);border-radius:9px;padding:10px 14px;margin-bottom:12px">
+            <b>计划：首板接力 · 每个交易日 09:35 扫描</b>
+            <span class="tag" style="color:var(--p-green);background:var(--p-green-soft)">运行中</span>
+            <span style="flex:1"></span><button class="btn">暂停</button>
+          </div>
+          <table class="plain">
+            <tr><th>时间</th><th>事实</th><th>标的</th><th>来源</th></tr>
+            <tr><td class="mono">09-20 10:05</td><td>订单（已报）</td><td>平安地产 2000股</td><td style="color:var(--p-soft)">← 建议#P-1188 ← 信号#31</td></tr>
+            <tr><td class="mono">09-20 10:06</td><td><b style="color:var(--p-green)">成交 @12.35</b></td><td>平安地产</td><td style="color:var(--p-soft)">同上</td></tr>
+          </table>
+          <p class="sub" style="margin-top:8px">账本每行都能顺着"来源"点回那次运行、那份信号清单、那份候选清单——钱的每一步都有出处。</p>
+        </div>
+      </div>
+    </div>
+
+            <div class="card">
+      <h3>屏幕五（草案 v3·待确认）：画布 + 常驻 AI 设计者（三档权限）+ 浮层节点工作台</h3>
+      <p class="sub"><b>确认后落地到 v2 真原型。</b>三原则：①<b>AI 与画布同层、右侧常驻</b>——上下文永远是整张图（含空图），不@=聊全局、@节点=改局部、也能"从零生成整张图"；②<b>节点工作台=浮层</b>——点节点滑出（指令/契约/历史/对比随手改），不遮 AI，两个入口并存；③<b>对话即设计入口</b>——空画布第一屏就能让 AI 生成；④<b>三档权限</b>（输入框下选择器）：🛡确认=提案逐条应用 / ⚡完全访问=直接写草稿（修订可回滚）/ 🚀自主=可自行发起回测试跑并汇总——<b>硬底线：发布与账户资金操作任何模式都强制人工确认</b>。</p>
+      <div class="ui-frame" style="margin-top:10px">
+        <div class="bar"><span class="dot" style="background:var(--p-blue)"></span>首板接力 · 画布<span style="margin-left:auto;font-size:11px;color:var(--p-soft)">[＋ 节点] [▶ 整图运行] [⟲ 缩放]</span></div>
+        <div style="display:grid;grid-template-columns:1fr 236px">
+          <div class="inner" style="border-right:1px solid var(--p-line);font-size:11px;position:relative">
+            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">
+              <div style="border:1px solid var(--p-line);border-top:3px solid var(--c-market);border-radius:7px;padding:7px 9px;background:#fff">📈 昨日首板<div style="color:var(--p-muted);font-size:10px">08:30 · 18只</div></div>
+              <div style="border:1px solid var(--p-line);border-top:3px solid var(--c-market);border-radius:7px;padding:7px 9px;background:#fff">📈 连板计算<div style="color:var(--p-muted);font-size:10px">5只 2板+</div></div>
+              <div style="border:1px solid var(--p-line);border-top:3px solid var(--c-def);border-radius:7px;padding:7px 9px;background:#fff">✨ 新闻方向<div style="color:var(--p-muted);font-size:10px">地产强</div></div>
+            </div>
+            <div style="color:var(--p-line-strong);text-align:center;margin:4px 0">↘ ↓ ↙</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+              <div style="border:2px solid var(--p-blue);border-top:3px solid var(--c-def);border-radius:7px;padding:7px 9px;background:var(--p-blue-soft)"><b>✨ 首板策略</b> ● 选中</div>
+              <div style="border:1px solid var(--p-line);border-top:3px solid var(--c-eval);border-radius:7px;padding:7px 9px;background:#fff">👤 复核</div>
+            </div>
+            <!-- 浮层节点工作台 -->
+            <div style="margin-top:10px;border:1px solid var(--p-blue);border-radius:9px;background:#fff;box-shadow:0 6px 18px rgba(36,87,214,.12);padding:9px 11px">
+              <b style="font-size:11px">节点工作台（浮层）· ✨ 首板策略</b>
+              <span style="float:right;font-size:10px;color:var(--p-soft)">折叠 ✕</span>
+              <div style="margin-top:5px;font-size:10.5px;color:var(--p-muted)">指令（改即存修订）：融合三路输入，连板≥2 优先，量比≥2.2，剔除 ST…▏</div>
+              <div style="margin-top:4px;font-size:10.5px;color:var(--p-muted)">契约：📈昨日首板(必需) · 📈连板(必需) · ✨新闻(必需) ｜ 触发：汇合</div>
+              <div style="margin-top:5px;font-size:10px"><span style="color:var(--p-blue)">运行记录 · 修改历史(r3→r5→r8) · 同条件对比</span></div>
+            </div>
+            <p class="sub" style="margin-top:8px;font-size:10px">浮层随手开关，右侧 AI 永不被遮挡；画布可缩放平移。</p>
+          </div>
+          <div class="inner" style="background:#fbfcfe;font-size:11px">
+            <b style="font-size:11.5px">✦ AI 设计者 <span style="font-weight:400;color:var(--p-soft)">· 常驻 · 看着整张图</span></b>
+            <div style="border-top:1px solid var(--p-line);margin-top:7px;padding-top:7px">
+              <div style="background:#fff;border-radius:7px;padding:6px 8px;margin-bottom:5px">你：帮我搭一个首板接力系统</div>
+              <div style="background:var(--p-blue-soft);border-radius:7px;padding:6px 8px">AI：建议 5 个节点：📈昨日首板 → 📈连板计算 → ✨新闻方向 →（汇合）→ ✨首板策略 → 👤复核。已生成预览。</div>
+              <div style="border:1px solid var(--p-orange);border-radius:7px;padding:6px 8px;margin-top:5px;background:#fff">
+                <b style="color:var(--p-orange);font-size:10.5px">提案 · 生成整图（5 节点 + 4 连线）</b>
+                <div style="margin-top:4px"><button class="btn" style="border-color:var(--p-orange);color:var(--p-orange)">应用到画布</button> <button class="btn">调整</button></div>
+              </div>
+              <div style="margin-top:7px;background:#fff;border-radius:7px;padding:6px 8px">你：@首板策略 量比还是松</div>
+              <div style="margin-top:5px;background:var(--p-blue-soft);border-radius:7px;padding:6px 8px">AI：近5日对比显示 2.2 假信号多。<b>建议 2.5，要验证吗？</b></div>
+              <div style="margin-top:5px;display:flex;gap:4px;flex-wrap:wrap">
+                <span style="border:1px solid var(--p-blue);border-radius:6px;padding:3px 8px;color:var(--p-blue);font-size:10px;background:#fff">直接改 2.5</span>
+                <span style="border:1px solid var(--p-line-strong);border-radius:6px;padding:3px 8px;font-size:10px;background:#fff">先回测近5日</span>
+                <span style="border:1px solid var(--p-line-strong);border-radius:6px;padding:3px 8px;font-size:10px;background:#fff">维持 2.2</span>
+              </div>
+              <div style="margin-top:6px;background:#f6f8fb;border-radius:7px;padding:6px 8px;font-size:10px;color:var(--p-muted)">🚀 自主模式动作序列（可展开审计）：<br>· 已改草稿：阈值 2.2→2.5（修订 r9）<br>· 已发起回测：近5日 × r8/r9（运行 #46~#55）<br>· 汇总：假信号 3→1，候选数 -18% ✅ 建议 r9</div>
+              <div style="margin-top:7px;border:1px dashed var(--p-line-strong);border-radius:7px;padding:6px 8px;color:var(--p-soft)">对话输入… @引用节点</div>
+              <div style="margin-top:5px;display:flex;gap:5px;align-items:center">
+                <span style="border:1px solid var(--p-blue);border-radius:6px;padding:3px 9px;font-size:10px;color:var(--p-blue);background:#fff;font-weight:700">🛡 确认模式 ▾</span>
+                <span style="font-size:9.5px;color:var(--p-soft)">⚡完全访问 · 🚀自主（发布/资金永锁人工）</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="ui-frame" style="margin-top:8px">
+        <div class="bar"><span class="dot" style="background:var(--p-soft)"></span>空画布 · 第一屏</div>
+        <div class="inner" style="display:flex;gap:10px;align-items:center;font-size:11.5px">
+          <span style="color:var(--p-muted)">还没搭？两条路都通向同一张画布：</span>
+          <span style="border:1px solid var(--p-line-strong);border-radius:8px;padding:7px 12px;background:#fff">🔧 自己搭（模板起手）</span>
+          <span style="border:1px solid var(--p-blue);border-radius:8px;padding:7px 12px;background:var(--p-blue-soft);color:var(--p-blue);font-weight:700">✦ 描述你的想法，AI 生成整张图</span>
+        </div>
+      </div>
+      <p class="sub" style="margin-top:8px">顶部 tab 瘦身：<b>策略开发消失</b>（并入浮层工作台）；运行记录降级为跨节点全局视图；系统级保留 概览/发布/账户。数据层零改动：节点历史=相邻修订 diff，节点运行=stage_code 过滤。</p>
+    </div>
+
+
+
+
+
+
+    <div class="card">
+      <h3>节点怎么分、各有什么功能（设计依据）</h3>
+      <p class="sub">画布 = 真实工作方式的形状（并行取数 → 汇合判断 → 人工把关）；连线 = 输入契约可视化。节点按<b>"谁执行"一个轴</b>切干净：确定性代码分两级作者——📈平台口径 / 📜你的代码。</p>
+      <table class="plain" style="margin-top:10px">
+        <tr><th>类型</th><th>谁执行</th><th>特有能力</th><th>对应你的例子</th></tr>
+        <tr><td><b>📈 数据节点</b></td><td>系统代码（确定性，无 AI）</td><td>绑定数据集（范围+字段+过滤，如"连板≥2"）；无提示词；快、免费、可复算</td><td>昨日首板列表、连板计算</td></tr>
+        <tr><td><b>📜 脚本节点</b></td><td>你写的代码（确定性计算）</td><td>平台没有的口径：自定义指标、筛选公式；秒出免费可回放；代码冻结进修订、禁网、沙箱</td><td>连板强度=连板天数×封单额/流通盘</td></tr>
+        <tr><td><b>✨ AI 节点</b></td><td>大模型（按你写的指令）</td><td>提示词=你的判断逻辑；工具授权白名单（联网搜索等）；将来可选模型</td><td>新闻方向判断、首板接力策略</td></tr>
+        <tr><td><b>👤 人工节点</b></td><td>你本人</td><td>运行时表单（问什么你定）；整图运行中="停下来等你"</td><td>每早主观预判、建议复核确认</td></tr>
+      </table>
+      <p class="sub" style="margin-top:8px"><b>所有节点共有（统一契约）</b>：多上游输入（=连线）· 命名产物输出（稳定短键，下游可引用）· 触发（定时/上游完成/手动）· 运行前问题（可选）· 封存运行档案（可单点跑、看历史）。<b>刻意不设</b>分支/循环节点——判断系统是数据流不是控制流，控制流会毁掉证据确定性。<b>拆分粒度标准</b>：这块信息将来想不想单独看/单独复用？想→拆独立节点；不想→并进大 AI 节点，两者都对。</p>
+    </div>
+
+
+    <div class="card">
+      <h3>和 LIBLIB（LibTV）的对照：切分轴为什么不同</h3>
+      <p class="sub">LibTV 五种节点（文本/图片/视频/音频/脚本 + 上传素材）按<b>媒介</b>切——因为媒介=模型能力边界（LLM/文生图/图生视频/TTS），服务内容生产。我们按<b>执行者</b>切——因为判断要分清"事实、推理、拍板"，服务验证。</p>
+      <table class="plain" style="margin-top:10px">
+        <tr><th></th><th>LIBLIB（LibTV）</th><th>我们</th></tr>
+        <tr><td><b>切分轴</b></td><td>媒介：文本/图片/视频/音频/脚本 + 上传素材</td><td>执行者：📈数据（平台口径）/ 📜脚本（你的代码）/ ✨AI（模型）/ 👤人工（你）</td></tr>
+        <tr><td><b>为什么</b></td><td>每个节点=一次不同的模型调用，生成即资产卡，服务内容生产</td><td>复盘时要一眼分清：可复算的事实 / 模型的推理 / 人拍的板——这是"验法"的验证能力</td></tr>
+        <tr><td><b>改动</b></td><td>改了就改了（创作）</td><td>封存不可变（证据）</td></tr>
+        <tr><td><b>连线</b></td><td>自由连任意内容</td><td>类型契约（稳定短键），可验证</td></tr>
+        <tr><td><b>抄了的</b></td><td colspan="2">节点=一次可复用产出 · 连线=数据流 · 人给的输入与 AI 产出同权 · 整链一键重跑 · AI 常驻看全图</td></tr>
+        <tr><td><b>没抄的</b></td><td colspan="2">媒介切分 · 自由无契约连线 · 可改写历史</td></tr>
+      </table>
+    </div>
+
+
+  </section>
+
+  <!-- ============ ⑥ 用户场景走查 ============ -->
+  <section class="view" id="view-personas">
+    <div class="caption">
+      <b>本页是整个设计的验收基准</b>：6 类用户在画布上的完整旅程。今后所有设计讨论先回到这里——从用户场景出发，不从技术出发；每个新功能先答"这服务了 6 人中的谁"。
+    </div>
+
+    <div class="card">
+      <h3>用户 1 · 小白张三（懒人路径）</h3>
+      <p class="sub">画像：刚注册，不想学概念，只想"AI 每天帮我看首板"。画布上只有 <b>1 个节点</b>。</p>
+      <div class="mono" style="padding:10px 14px;border:1px dashed var(--p-line-strong);border-radius:9px;background:#fbfcfe;font-size:11.5px;margin-top:8px">[✨ 首板助手] 指令："查昨天首板和连板，搜下新闻，告诉我今天关注什么" · 定时 08:30 · 无上游</div>
+      <p class="sub" style="margin-top:8px">整图运行=单节点运行，每天看一张早报产物卡。✅ 接得住（=现状路径），但他用 token 换简单——产品要靠模板引导他升级成数据节点+AI 的组合。</p>
+    </div>
+
+    <div class="card">
+      <h3>用户 2 · 认真的李四（主力用户）</h3>
+      <p class="sub">画像：首板接力，讲究口径，事实和判断分开。并行取数→汇合→人工把关。</p>
+      <div class="mono" style="padding:10px 14px;border:1px dashed var(--p-line-strong);border-radius:9px;background:#fbfcfe;font-size:11.5px;margin-top:8px">[📈昨日首板]─┐<br>[📈连板计算]─┼→[✨首板策略]→[👤复核确认]→[✨复盘留档]<br>[✨新闻方向]─┘</div>
+      <p class="sub" style="margin-top:8px">一天：08:30 数据节点定时秒出 → 08:35 新闻 → <b>三路全完成后策略自动跑（汇合触发）</b> → 复核节点停下等李四 → 确认后归档。周末：找右侧 AI"整体收紧" → 提案改指令+数据集过滤 → 两节点亮✦ → 历史模式用上周三输入重跑对比。✅ 核心主场。</p>
+    </div>
+
+    <div class="card">
+      <h3>用户 3 · 半量化王五（确定性爱好者）</h3>
+      <p class="sub">画像：不信任 AI 拍脑袋，AI 只准最后说话。</p>
+      <div class="mono" style="padding:10px 14px;border:1px dashed var(--p-line-strong);border-radius:9px;background:#fbfcfe;font-size:11.5px;margin-top:8px">[📈涨停列表]→[📈连板天数]→[📜我的强度公式：连板天数×封单额/流通盘]→[📈量比筛选]→[✨只写结论的AI]→[👤终审]</div>
+      <p class="sub" style="margin-top:8px">自定义指标是一个<b>脚本节点</b>：秒出、免费、每次运行可回放（以前只能塞给 AI，又贵又不可复算）。常单点改数据集口径（连板≥2→≥3）只重跑下游。✅，子图重跑口径见缺口④。</p>
+    </div>
+
+    <div class="card">
+      <h3>用户 4 · 胆小的赵六（风控型）</h3>
+      <p class="sub">画像：真钱账户，任何建议必须人点头。</p>
+      <div class="mono" style="padding:10px 14px;border:1px dashed var(--p-line-strong);border-radius:9px;background:#fbfcfe;font-size:11.5px;margin-top:8px">[📈持仓行情]─┐<br>[✨持仓诊断]─┴→[✨调仓建议]→[👤我确认下单]→[✨下单后留档]</div>
+      <p class="sub" style="margin-top:8px">人工节点是整图闸门，状态常年"等赵六"；出差一天图就停着，回来补确认继续。✅，暂停/超时语义见缺口②。</p>
+    </div>
+
+    <div class="card">
+      <h3>用户 5 · 跟单的孙七（分享/fork）</h3>
+      <p class="sub">画像：看中李四的系统，fork 过来改成自己的。</p>
+      <p class="sub" style="margin-top:8px">浏览李四分享的发布版 → Fork（复制系统+草稿）→ 删掉新闻节点、断线重接 → 发布自己的 v1 → 挂模拟账户每天跑。✅ 大体接得住，<b>数据集依赖必须快照断链</b>——见缺口③。</p>
+    </div>
+
+    <div class="card">
+      <h3>用户 6 · 复盘狂钱八（对比迭代者）</h3>
+      <p class="sub">画像：不跑新策略，专搞"如果当时……"。</p>
+      <p class="sub" style="margin-top:8px">把上周每天的三路输入各重跑一遍（每天一个 trading_date，指令里"昨天"自动锚到各自的前一交易日）→ 用新旧两版指令拉 5 天对比表 → 发现周三多出 1 条建议 → 顺血缘点开那天的运行胶囊 → 定位到根因是新闻节点输出不同。✅ 胶囊血缘接得住；跨运行对比聚合=M3 实验域。</p>
+    </div>
+
+    <div class="card">
+      <h3>走查暴露的 4 个缺口（M3 画布设计必须先定死）</h3>
+      <table class="plain" style="margin-top:10px">
+        <tr><th>缺口</th><th>场景</th><th>方案方向</th></tr>
+        <tr><td>① 汇合触发缺失</td><td>李四的三路并行没法自动汇合</td><td>触发器加"全部必需上游完成"类型；required 输入未齐不启动</td></tr>
+        <tr><td>② 人工节点暂停语义</td><td>赵六出差，整图挂起</td><td>前段封存+挂起+通知；超时可配，默认当日 14:45 自动取消留证</td></tr>
+        <tr><td>③ Fork 的数据集依赖</td><td>孙七的图指着李四的数据集</td><td>fork 时数据集定义快照进自己的修订内容，断开对原作者依赖（合正本哲学）</td></tr>
+        <tr><td>③ 时间参数化工具（原"区间回溯"重定义）</td><td>验证"竞价量比&gt;5 次日溢价"需近60日数据</td><td>工具带时间参数：@个股行情(某日/近N日)，默认=本运行交易日；<b>范围相对锚点、不泄漏未来</b>（回溯 11-01 时"近60日"=往前60交易日）。跨系统资源引用经用户裁定<b>不做</b></td></tr>
+        <tr><td>④ 盘中调度两模式</td><td>盯实时的要跑完一轮马上下一轮；节奏固定的要每5分钟一轮</td><td>触发全景：定时（盘前，交易窗口约束）· <b>盘中连续轮转</b>（跑完即下一轮）· <b>定时间隔</b>（每N分钟）· 汇合 · 手动；轮转拉起上游子图、链内汇合传播；交易日历喂给调度器；成本护栏前置显示</td></tr>
+        <tr><td>④ 子图重跑口径</td><td>王五改中间节点只想重跑下游</td><td>新运行引用上游历史+下游级联新建，旧运行永不动；UI 显示为对比分支</td></tr>
+      </table>
+      <p class="sub" style="margin-top:8px">工程注记：📜 脚本节点的沙箱（禁网、限额、超时）是 M3 最大单项成本，先定 v0 限制再动工。每个补丁做完，拿对应场景回放检验。</p>
+    </div>
+
+    <div class="card">
+      <h3>第二轮走查补充：缺口 ⑤~⑦ 与治理小项</h3>
+      <table class="plain" style="margin-top:10px">
+        <tr><th>缺口</th><th>场景</th><th>方案方向</th></tr>
+        <tr><td>⑤ 通知/待办缺失</td><td>赵六的图停在"等确认"，他怎么知道？运行失败谁告诉他？</td><td>站内待办中心（人工节点等待、失败告警、计划完成）；v0 站内红点即可，推送后置</td></tr>
+        <tr><td>⑥ 数据就绪校验 + as_of 契约</td><td>回测 11-01：那天是交易日吗？数据齐吗？"连板"查询怎么知道锚 11-01？</td><td>交易日历前置校验（非交易日/数据未就绪→稳定报错留证）；<b>平台把 trading_date 注入数据集查询与脚本</b>（get_data 默认带锚点）——回测成立的技术前提</td></tr>
+        <tr><td>⑦ 保留策略待定</td><td>试跑产物与行情切片累积，对象存储成本增长</td><td>发布版运行产物永久保留（正本）；试跑产物可配置清理；决定做成"元数据标来源+定期归档"而非删行</td></tr>
+      </table>
+      <p class="sub" style="margin-top:8px">治理小项：<b>成本可见性</b>——每次运行的 token/费用在运行胶囊与画布节点摘要展示（trace 已有数据，只差展示；懒人路径张三尤其需要）。<b>刻意不做</b>：API 密钥管理（v0 平台托管）、节点级数据预热（执行优化，跑起来再定）、账户合规删除（远期）。</p>
+    </div>
+
+
+  </section>
+
+
+  <!-- ============ ⑦ 存储层 ============ -->
+  <section class="view" id="view-storage">
+    <div class="caption">
+      第一性原理版：<b>表的唯一职责是存"骨架"（谁/何时/状态/指针），内容进 JSONB，字节进底座——三种东西三种去处，边界就是它本身。</b>M2 全部家当 = 定义域 3 张（已建）+ <b>新增 2 张：stage_runs、stored_objects</b>（评价表按需再建，见下）。
+    </div>
+
+    <div class="card">
+      <h3>第一步：先看懂三个动作（真实数据，术语免谈）</h3>
+      <p class="sub">外键 = 一个格子里存了另一张表某行的编号（引用）。保存草稿 → 修订表加一行；发布 → 给某行修订贴标签（不存新内容）；运行 → 记下当时用的哪行存档。</p>
+      <table class="plain" style="margin-top:10px">
+        <tr><th>动作</th><th>表</th><th>长出来的行</th></tr>
+        <tr><td>保存草稿×3</td><td class="mono">system_revisions</td><td>r1（第一版全文）· r2（改了量比阈值）· r3（又改了说明）——<b>旧行永远不改</b></td></tr>
+        <tr><td>点发布</td><td class="mono">system_releases</td><td>rel1：挑中 <b>r2</b>，贴标签"正式版 v1.0" + 一份发布文书——<b>没有内容列</b>，内容永远在修订行里</td></tr>
+        <tr><td>跑两次</td><td class="mono">stage_runs</td><td>run1：用的内容=<b>r2</b>（executed_revision_id），身份=正式版；run2：用的内容=<b>r3</b>，身份=试跑</td></tr>
+      </table>
+      <p class="sub" style="margin-top:8px">之后草稿继续改出 r4、r5……run2 永远写着 r3，点开就能取回它当时的完整内容原文——"找到原内容"就是这句话。之后改草稿不影响已钉住的运行。</p>
+    </div>
+
+    <div class="card">
+      <h3>第二步：M2 最终表清单（全部）</h3>
+      <table class="plain" style="margin-top:10px">
+        <tr><th>表</th><th>性质</th><th>职责（一句话）</th></tr>
+        <tr><td class="mono" style="color:var(--c-def)">systems</td><td>当前态（已建）</td><td>系统根：名字/短码/归档。<b>归属声明①</b> created_by→users</td></tr>
+        <tr><td class="mono" style="color:var(--c-def)">system_revisions</td><td>追加（已建）</td><td>一行 = 一次草稿快照，<b>整套阶段定义在 content JSONB 里</b>（阶段永远不建表）；author 列只管"谁存的"审计</td></tr>
+        <tr><td class="mono" style="color:var(--c-def)">system_releases</td><td>追加（已建）</td><td>发布 = 指针 + 版本号 + 发布文书，<b>零内容</b>（分享用的可见性随权限体系后置，M2 不加列）</td></tr>
+        <tr><td class="mono" style="color:var(--c-run)"><b>stage_runs</b></td><td>追加（M2 新建）</td><td><b>一行 = 一次运行的完整档案</b>：骨架列 + 四个 JSONB 内容列（context·inputs·outputs·trace）。原设计的 run_contexts / artifacts / stage_run_outputs / run_input_artifacts / tool_calls 五张表全部收进这一行（与运行 1:1 同生同死，不配独立成表）</td></tr>
+        <tr><td class="mono" style="color:var(--c-run)"><b>stored_objects</b></td><td>追加（M2 新建）</td><td>字节仓库：<b>只有字节+哈希+大小+时间，零外键、零归属列</b>。同哈希只存一份（同一份行情切片被多人运行共享）。存的全是运行档案的字节，不属于材料表</td></tr>
+        <tr><td class="mono" style="color:var(--c-eval)">run_evaluations</td><td>追加（<b>按需再建</b>）</td><td>评价：一行 = 一条事后复盘，<b>可选低频</b>（不是每次运行都要）。必须独立成表——运行行 sealed 后禁改，评价是唯一封存后还能追加的东西。M2 先不建：跑出真实复盘需求时加表零成本</td></tr>
+        <tr><td class="mono" style="color:var(--c-mat)">materials</td><td>当前态（M3 前后）</td><td>一行 = 一份你维护的活内容（自选池✏️）。被运行用时当刻序列化进底座。要喂"活数据"才建</td></tr>
+        <tr><td class="mono" style="color:var(--c-plan)">plans</td><td>当前态（M3）</td><td>一行 = 一条自动化配置（冻结发布 + 账户 + 调度）。做"定时自动跑"才建</td></tr>
+      </table>
+      <div style="margin-top:14px;padding:12px 14px;border:1px dashed var(--p-line-strong);border-radius:9px;background:#fbfcfe;font-size:12px">
+        <b>一行运行记录长什么样（最终字段名）：</b><br>
+        <span class="mono" style="font-size:11px;color:var(--p-muted)">stage_runs: { id, <b>executed_revision_id:"r2"</b>, <b>executor:"你"</b>, release_id:"rel1"（可空）, plan_id（可空）, account_id（可空）,<br>
+        &nbsp;&nbsp;stage_code:"SIG", status:"succeeded", trading_date:"09-20"  ← 交易日=世界锚点（回测选日期/复现继承，完整语义见③）,<br>
+        &nbsp;&nbsp;context: { 材料快照对象id, 行情切片对象id, cutoff:"09:35", 外部哈希, 输入哈希, 内容哈希, 回答:"盯地产" },&nbsp;&nbsp;← 输入区<br>
+        &nbsp;&nbsp;inputs:  [ { input_key, source_run_id:#30, source_output_key:"candidates" } ],&nbsp;&nbsp;← 上游引用<br>
+        &nbsp;&nbsp;outputs: [ { output_key:"signal", type:"structured", object_id, summary } ],&nbsp;&nbsp;← 产物<br>
+        &nbsp;&nbsp;trace: [ 模型/工具调用记录… ], sealed_at:"09-20 10:05" }</span><br>
+        <span style="font-size:11.5px;color:var(--p-soft)">反查血缘用 GIN 索引：<span class="mono">WHERE inputs @> '[{"source_run_id":…}]'</span> 即"这份候选清单被谁用了"。</span>
+      </div>
+      <p class="sub" style="margin-top:8px"><b>字节归属规则：谁产生、归谁所有。</b>材料本体只在 materials 一处（当前值）；运行用到的字节（材料的使用快照、行情切片、报告全文）全部归运行档案——底座只是仓库，不拥有内容。类比：银行流水原件在银行（materials），递交签证时复印件进签证档案（运行档案），以后流水变了不影响当年复印件。</p>
+    </div>
+
+    <div class="card">
+      <h3>第三步：外键——先搞清方向，再看清单</h3>
+      <p class="sub"><b>外键 = 我这一格存了别人的编号（我指向别人，画出箭头就是"出箭头"）。</b>所以"stored_objects 零外键"的意思是：它自己不指向任何人（行里只有字节/哈希/大小/时间），<b>但别人可以指向它</b>——stage_runs 的 context/outputs 里写着对象编号，方向是 运行→字节对象。且这些引用写在 JSONB 里，数据库不强制，靠应用层校验（封存不可变兜底）。就像快递仓库：台账只有条码不写订单号，但订单上写着箱号——找货永远从订单出发。</p>
+      <table class="plain" style="margin-top:10px">
+        <tr><th>表</th><th>外键（出箭头）</th><th>指向</th><th>语义</th></tr>
+        <tr><td class="mono">systems</td><td class="mono">created_by</td><td class="mono">users</td><td><b>归属声明①</b> 定义的作者</td></tr>
+        <tr><td class="mono">system_revisions</td><td class="mono">system · author</td><td class="mono">systems · users</td><td>归属传递自 system；author 只是"谁存的"审计</td></tr>
+        <tr><td class="mono">system_releases</td><td class="mono">system · revision</td><td class="mono">systems · system_revisions</td><td>贴标签指向某修订</td></tr>
+        <tr><td class="mono" rowspan="3"><b>stage_runs</b></td><td class="mono"><b>executed_revision_id（必）</b></td><td class="mono">system_revisions</td><td>内容指针，"找到原内容"的唯一保证。system 不单独存（可从 revision 传递推导）</td></tr>
+        <tr><td class="mono"><b>executor（必）</b></td><td class="mono">users</td><td><b>归属声明②</b> 执行者。分享场景下≠作者（唯一传递断裂处）：手动跑=操作者，计划跑=计划属主</td></tr>
+        <tr><td class="mono">release · account · plan（均 可空）</td><td class="mono">system_releases · accounts · plans</td><td>release 是<b>身份标记</b>非内容键：有=按发布版身份跑（将来只有这种可产生可执行建议），无=试跑；同一修订可被发布引用也可直接试跑，身份不可推导</td></tr>
+        <tr><td class="mono">stored_objects</td><td class="mono"><b>零外键</b></td><td class="mono">—</td><td>自己不指向任何人（曾考虑的 created_by 列已删：权限走"引用它的运行"，配额将来按引用方统计，清理按无引用扫描，全都用不上）。<b>别人指向它</b>：stage_runs 的 context/outputs 存对象编号（JSONB，应用层校验）。<b>访问权随运行走</b>：API 只能通过某次运行取字节，没有按对象 id 直取的入口——仓库没有大门，只能从档案室借</td></tr>
+        <tr><td class="mono">run_evaluations（按需）</td><td class="mono">run（硬键）· author</td><td class="mono">stage_runs · users</td><td>评价钉在哪次运行上；归属传递自 executor。可选低频，非每运行必评</td></tr>
+        <tr><td class="mono">materials（M3）</td><td class="mono">created_by</td><td class="mono">users</td><td><b>归属声明③</b> 用户级——刻意不挂 system（自选池是你的，不是某套系统的）</td></tr>
+        <tr><td class="mono">plans（M3）</td><td class="mono">created_by · release · account</td><td class="mono">users · system_releases · accounts</td><td><b>归属声明④</b> plans 是执行者的计划，不是作者的；release 必须指向冻结发布</td></tr>
+        <tr><td class="mono">accounts（M2后段）</td><td class="mono">user</td><td class="mono">users</td><td><b>归属声明⑤</b> 券商类型/外部账号是属性，不是外键</td></tr>
+        <tr><td class="mono">orders/fills（后段）</td><td class="mono">account · source_run</td><td class="mono">accounts · stage_runs</td><td>钱来自哪次运行的建议</td></tr>
+      </table>
+      <p class="sub" style="margin-top:10px"><b>归属只在五处声明（systems / stage_runs / materials / plans / accounts），其余全部传递推导，不重复存键。</b><b>分享两个场景的支撑：</b>①自己开发执行 = created_by 与 executor 同一人；②分享 = 权限体系开读（授权表后置）+ executor 落在执行者头上 + Fork 零成本（新建 system + 首修订复制 content JSON）。RLS 边界：定义可共享读，执行域（runs/产物/评价）永远私有于执行者；作者后续改系统不影响别人已引用的旧发布版（发布不可变）。</p>
+      <p class="sub" style="margin-top:6px"><b>三处无外键、靠应用层校验</b>（封存不可变兜底）：① stage_code 在修订内容中的存在性（阶段不是表，用 executed_revision_id + stage_code 定位）；② inputs[].source_run_id / source_output_key（JSONB 自引用，画在图里是 stage_runs 指向自己的虚线）；③ context / outputs[].object_id → stored_objects（JSONB 内引用，画在图里是指向底座的虚线）。</p>
+      <p class="sub" style="margin-top:6px"><b>命名与权限解耦：</b>列名只记事实——created_by=谁创建、executor=谁执行、author=谁写。权限是独立体系：今天 RLS 只有一条规则"创建者=可见"；将来做分享/协作时加一张授权表（谁对哪个资源有什么角色），RLS 换成"创建者或被授权人可见"，<b>业务表零改动</b>。所以没有 owner 这种"事实+权限"混义的列名。</p>
+    </div>
+
+    <div class="card">
+      <h3>第四步：一个完整例子——三个人的数据长什么样</h3>
+      <p class="sub">场景：你（u_you）有"首板接力"（s1）；09-20 你跑了扫描→信号；朋友小王（u_wang）用你分享的发布版也跑了一次信号。下面是各表真实长出的行。</p>
+      <table class="plain" style="margin-top:10px">
+        <tr><th>表</th><th>长出来的行（关键列 = 值）</th></tr>
+        <tr><td class="mono">users</td><td class="mono">u_you（你）· u_wang（小王）</td></tr>
+        <tr><td class="mono">systems</td><td class="mono">s1 · created_by=u_you · "首板接力"</td></tr>
+        <tr><td class="mono">system_revisions</td><td class="mono">r1→r2→r3 · system=s1 · author=u_you（r3 = 最新草稿，content 里是整套阶段定义全文）</td></tr>
+        <tr><td class="mono">system_releases</td><td class="mono">rel1 · revision=<b>r3</b> · v1（给 r3 贴标签）</td></tr>
+        <tr><td class="mono" rowspan="3"><b>stage_runs</b></td>
+            <td class="mono">run_A 扫描：executed_revision_id=<b>r3</b> · executor=u_you · release_id=<b>空</b>（试跑）· context={材料快照obj_01, 行情obj_02, cutoff, 哈希} · outputs=[{candidates→obj_03}]</td></tr>
+        <tr><td class="mono">run_B 信号：executed_revision_id=<b>r3</b> · executor=u_you · inputs=[{source_run_id=<b>run_A</b>, source_output_key=candidates}] · outputs=[{signal→obj_04}]</td></tr>
+        <tr><td class="mono">run_C 小王的信号：executed_revision_id=<b>r3（同一行！）</b> · executor=<b>u_wang</b> ← 内容同源，执行者不同人</td></tr>
+        <tr><td class="mono">stored_objects</td><td class="mono">obj_01 自选池快照字节 · obj_02 行情切片字节 · obj_03 候选清单 · obj_04 信号清单（零外键，被运行行指着）</td></tr>
+        <tr><td class="mono">materials</td><td class="mono">m1 · created_by=u_you · 自选池<b>当前值</b>（与 obj_01 <b>无外键</b>——obj_01 是 run_A 拍的死快照）</td></tr>
+        <tr><td class="mono">run_evaluations（按需）</td><td class="mono">ev1 · run=<b>run_B</b> · author=u_you · "⭐⭐ 量比阈值偏松"</td></tr>
+        <tr><td class="mono">plans / accounts / orders（后段）</td><td class="mono">p1 · created_by=u_you · release=<b>rel1</b> · account=<b>acc1</b>；o1 · account=<b>acc1</b> · source_run=<b>run_B</b></td></tr>
+      </table>
+      <p class="sub" style="margin-top:10px"><b>四条查询走一遍，验证关系是否闭环：</b></p>
+      <table class="plain" style="margin-top:6px">
+        <tr><th>问题</th><th>怎么查</th><th>结果</th></tr>
+        <tr><td>run_B 当时用的什么内容？</td><td class="mono">run_B.executed_revision_id → r3 → content</td><td>全文取回。你后来改出 r4/r5，run_B 永远=r3</td></tr>
+        <tr><td>候选清单被谁用了？</td><td class="mono">WHERE inputs @> '[{"source_run_id":"run_A"}]'</td><td>run_B（若 run_C 也引用，它也出现）</td></tr>
+        <tr><td>小王能看 run_B 吗？</td><td class="mono">run_B.executor = u_you ≠ u_wang</td><td>不能。他能跑 s1 是权限体系开了 rel1 的读（分享，后置）</td></tr>
+        <tr><td>你周日改了自选池，影响 09-20 的运行吗？</td><td class="mono">UPDATE materials m1；obj_01 独立存在</td><td>零影响——两张表无外键，回看 run_A 输入区仍是周六那份</td></tr>
+      </table>
+    </div>
+
+
+    <div class="card" style="padding:10px">
+      <svg viewBox="0 0 1160 660" width="100%" role="img" aria-label="全表关系图（含后段）">
+        <defs>
+          <marker id="fa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="#8293a8"/>
+          </marker>
+          <marker id="fb" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="#0e8f86"/>
+          </marker>
+        </defs>
+
+        <!-- users 归属横条 -->
+        <rect x="400" y="12" width="680" height="54" rx="10" fill="#fff" stroke="#26384d" stroke-width="2"/>
+        <text x="740" y="34" text-anchor="middle" font-size="13" font-weight="800" fill="#26384d" font-family="DM Mono, monospace">users —— 归属集中地</text>
+        <text x="740" y="53" text-anchor="middle" font-size="10.5" fill="#8293a8">五处归属声明（①作者②执行者③材料④计划⑤账户）全部指向这里</text>
+
+        <!-- 左列 定义域 -->
+        <text x="160" y="132" text-anchor="middle" font-size="12" font-weight="800" fill="#2457d6">定义域（已建 ✓）</text>
+        <rect x="30" y="150" width="260" height="56" rx="10" fill="#fff" stroke="#2457d6" stroke-width="1.6"/>
+        <text x="160" y="173" text-anchor="middle" font-size="12.5" font-weight="800" fill="#2457d6" font-family="DM Mono, monospace">systems</text>
+        <text x="160" y="192" text-anchor="middle" font-size="10.5" fill="#8293a8">归属① created_by → users</text>
+
+        <rect x="30" y="246" width="260" height="70" rx="10" fill="#fff" stroke="#2457d6" stroke-width="1.6"/>
+        <text x="160" y="270" text-anchor="middle" font-size="12.5" font-weight="800" fill="#2457d6" font-family="DM Mono, monospace">system_revisions</text>
+        <text x="160" y="289" text-anchor="middle" font-size="10.5" fill="#566374">一行=一次存档（content JSONB）</text>
+        <text x="160" y="305" text-anchor="middle" font-size="10.5" fill="#8293a8">system→systems · author→users(审计)</text>
+
+        <rect x="30" y="352" width="260" height="70" rx="10" fill="#fff" stroke="#2457d6" stroke-width="1.6"/>
+        <text x="160" y="376" text-anchor="middle" font-size="12.5" font-weight="800" fill="#2457d6" font-family="DM Mono, monospace">system_releases</text>
+        <text x="160" y="395" text-anchor="middle" font-size="10.5" fill="#566374">贴标签：指针+版本号+发布文书</text>
+        <text x="160" y="411" text-anchor="middle" font-size="10.5" fill="#8293a8">system→systems · revision→revisions</text>
+
+        <!-- 中列 执行域 -->
+        <rect x="360" y="150" width="320" height="280" rx="12" fill="#fff" stroke="#26384d" stroke-width="2.2"/>
+        <rect x="360" y="150" width="320" height="30" rx="12" fill="#26384d"/>
+        <rect x="360" y="170" width="320" height="10" fill="#26384d"/>
+        <text x="520" y="170" text-anchor="middle" fill="#fff" font-size="12.5" font-weight="800">stage_runs（M2）一行=一次运行档案</text>
+        <text x="376" y="206" font-size="10.5" font-weight="800" fill="#566374">骨架列（外键）</text>
+        <g font-size="10.2" fill="#566374" font-family="DM Mono, monospace">
+          <text x="380" y="226">executed_revision_id（必）</text>
+          <text x="380" y="246">executor（必）归属②</text>
+          <text x="380" y="266">release_id（可空·身份）</text>
+          <text x="380" y="286">plan_id（可空）· account_id（可空）</text>
+          <text x="380" y="306">stage_code·status·trading_date·sealed_at</text>
+        </g>
+        <line x1="560" y1="196" x2="560" y2="410" stroke="#e5e8ee" stroke-width="1.2"/>
+        <text x="576" y="206" font-size="10.5" font-weight="800" fill="#566374">内容列（JSONB）</text>
+        <g font-size="10" fill="#566374" font-family="DM Mono, monospace">
+          <rect x="572" y="216" width="100" height="24" rx="6" fill="#f7f9fc"/>
+          <text x="580" y="232">context 输入区</text>
+          <rect x="572" y="248" width="100" height="24" rx="6" fill="#f7f9fc"/>
+          <text x="580" y="264">inputs 自引用</text>
+          <rect x="572" y="280" width="100" height="24" rx="6" fill="#f7f9fc"/>
+          <text x="580" y="296">outputs 产物</text>
+          <rect x="572" y="312" width="100" height="24" rx="6" fill="#f7f9fc"/>
+          <text x="580" y="328">trace 留痕</text>
+        </g>
+        <text x="520" y="368" text-anchor="middle" font-size="10" fill="#8293a8">inputs 里的 source_run_id 指向其他运行行（自引用）</text>
+        <text x="520" y="386" text-anchor="middle" font-size="10" fill="#8293a8">context/outputs 里的 object_id 指向底座（青虚线）</text>
+        <text x="520" y="412" text-anchor="middle" font-size="10" fill="#8293a8">sealed 后整行禁改（触发器）</text>
+
+        <rect x="360" y="470" width="220" height="62" rx="10" fill="#fdf6df" stroke="#8a6d1a" stroke-width="1.6" stroke-dasharray="6 4"/>
+        <text x="470" y="492" text-anchor="middle" font-size="11.5" font-weight="800" fill="#8a6d1a" font-family="DM Mono, monospace">run_evaluations（按需）</text>
+        <text x="470" y="509" text-anchor="middle" font-size="10" fill="#8293a8">run→stage_runs · author→users（同类线省略）</text>
+        <text x="470" y="523" text-anchor="middle" font-size="10" fill="#8293a8">可选低频复盘，非每运行必评</text>
+
+        <rect x="360" y="560" width="320" height="66" rx="10" fill="#e8f7f5" stroke="#0e8f86" stroke-width="1.8"/>
+        <text x="520" y="582" text-anchor="middle" font-size="12" font-weight="800" fill="#0e8f86" font-family="DM Mono, monospace">stored_objects（M2）—— 零外键</text>
+        <text x="520" y="600" text-anchor="middle" font-size="10" fill="#566374">只有字节+哈希+大小+时间；自己不指向任何人</text>
+        <text x="520" y="615" text-anchor="middle" font-size="10" fill="#566374">被 stage_runs 的 context/outputs 指着（应用层校验）</text>
+
+        <!-- 右列 后段 -->
+        <text x="920" y="132" text-anchor="middle" font-size="12" font-weight="800" fill="#566374">后段按需再建</text>
+        <rect x="760" y="150" width="320" height="56" rx="10" fill="#fff" stroke="#c2701d" stroke-width="1.6"/>
+        <text x="920" y="172" text-anchor="middle" font-size="12" font-weight="800" fill="#c2701d" font-family="DM Mono, monospace">materials（M3）</text>
+        <text x="920" y="191" text-anchor="middle" font-size="10.5" fill="#8293a8">归属③ created_by→users；不挂 system</text>
+
+        <rect x="760" y="240" width="320" height="64" rx="10" fill="#fff" stroke="#6d3fc0" stroke-width="1.6"/>
+        <text x="920" y="263" text-anchor="middle" font-size="12" font-weight="800" fill="#6d3fc0" font-family="DM Mono, monospace">plans（M3）</text>
+        <text x="920" y="282" text-anchor="middle" font-size="10.5" fill="#8293a8">归属④ created_by→users；release→releases（指冻结发布）</text>
+        <text x="920" y="297" text-anchor="middle" font-size="10.5" fill="#8293a8">account→accounts（这两条同类线省略）</text>
+
+        <rect x="760" y="340" width="320" height="56" rx="10" fill="#fff" stroke="#c43d35" stroke-width="1.6"/>
+        <text x="920" y="363" text-anchor="middle" font-size="12" font-weight="800" fill="#c43d35" font-family="DM Mono, monospace">accounts（M2后段）</text>
+        <text x="920" y="382" text-anchor="middle" font-size="10.5" fill="#8293a8">归属⑤ created_by→users</text>
+
+        <rect x="760" y="428" width="320" height="64" rx="10" fill="#fff" stroke="#c43d35" stroke-width="1.6"/>
+        <text x="920" y="451" text-anchor="middle" font-size="12" font-weight="800" fill="#c43d35" font-family="DM Mono, monospace">orders / fills（后段）</text>
+        <text x="920" y="470" text-anchor="middle" font-size="10.5" fill="#8293a8">account→accounts；source_run→stage_runs</text>
+        <text x="920" y="485" text-anchor="middle" font-size="10.5" fill="#8293a8">钱来自哪次运行的建议</text>
+
+        <!-- ═══ 连线 ═══ -->
+        <!-- 定义域内部 -->
+        <line x1="160" y1="246" x2="160" y2="210" stroke="#8293a8" stroke-width="1.5" marker-end="url(#fa)"/>
+        <text x="168" y="232" font-size="10" fill="#566374">system</text>
+        <line x1="160" y1="352" x2="160" y2="320" stroke="#8293a8" stroke-width="1.5" marker-end="url(#fa)"/>
+        <text x="168" y="340" font-size="10" fill="#566374">revision</text>
+        <!-- 归属线到 users -->
+        <path d="M 160 150 C 160 96, 320 68, 396 58" fill="none" stroke="#8293a8" stroke-width="1.5" marker-end="url(#fa)"/>
+        <text x="230" y="86" font-size="10" fill="#566374">created_by ①</text>
+        <line x1="580" y1="150" x2="580" y2="70" stroke="#8293a8" stroke-width="1.6" marker-end="url(#fa)"/>
+        <text x="588" y="106" font-size="10" fill="#566374">executor ②</text>
+        <line x1="920" y1="150" x2="920" y2="70" stroke="#8293a8" stroke-width="1.5" marker-end="url(#fa)"/>
+        <text x="928" y="106" font-size="10" fill="#566374">created_by ③</text>
+        <path d="M 1080 272 C 1118 262, 1118 110, 1048 68" fill="none" stroke="#8293a8" stroke-width="1.4" marker-end="url(#fa)"/>
+        <text x="1108" y="180" font-size="10" fill="#566374" transform="rotate(90 1108 180)">created_by ④</text>
+        <path d="M 1080 368 C 1142 356, 1142 120, 1068 70" fill="none" stroke="#8293a8" stroke-width="1.4" marker-end="url(#fa)"/>
+        <text x="1132" y="200" font-size="10" fill="#566374" transform="rotate(90 1132 200)">created_by ⑤</text>
+        <!-- 运行 → 定义/环境 -->
+        <path d="M 360 180 C 318 184, 306 236, 292 282" fill="none" stroke="#8293a8" stroke-width="1.6" marker-end="url(#fa)"/>
+        <text x="248" y="216" font-size="10" fill="#566374">executed_revision_id</text>
+        <text x="252" y="229" font-size="10" fill="#566374">（找到原内容）</text>
+        <path d="M 360 218 C 314 226, 304 330, 292 386" fill="none" stroke="#8293a8" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#fa)"/>
+        <text x="300" y="330" font-size="10" fill="#566374">release_id</text>
+        <text x="300" y="343" font-size="10" fill="#566374">（可空·身份）</text>
+        <path d="M 680 250 C 722 250, 728 246, 756 249" fill="none" stroke="#8293a8" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#fa)"/>
+        <text x="688" y="240" font-size="10" fill="#566374">plan_id</text>
+        <path d="M 680 300 C 722 300, 728 352, 756 360" fill="none" stroke="#8293a8" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#fa)"/>
+        <text x="688" y="338" font-size="10" fill="#566374">account_id</text>
+        <!-- 评价 → 运行 -->
+        <line x1="470" y1="470" x2="470" y2="434" stroke="#8293a8" stroke-width="1.5" marker-end="url(#fa)"/>
+        <text x="478" y="458" font-size="10" fill="#566374">run</text>
+        <!-- 运行 ⇢ 底座（JSONB） -->
+        <path d="M 620 430 C 620 500, 620 540, 566 558" fill="none" stroke="#0e8f86" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#fb)"/>
+        <text x="628" y="505" font-size="10" fill="#0e8f86">context/outputs</text>
+        <text x="628" y="518" font-size="10" fill="#0e8f86">对象引用（应用层校验）</text>
+        <!-- 订单 -->
+        <line x1="920" y1="428" x2="920" y2="400" stroke="#8293a8" stroke-width="1.5" marker-end="url(#fa)"/>
+        <text x="928" y="418" font-size="10" fill="#566374">account</text>
+        <path d="M 760 468 C 714 468, 690 452, 668 434" fill="none" stroke="#8293a8" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#fa)"/>
+        <text x="690" y="470" font-size="10" fill="#566374">source_run</text>
+      </svg>
+      <div class="legend">
+        <span>实线=必填数据库外键；灰虚线=可空键；青虚线=JSONB 内引用（应用层校验）；①~⑤=五处归属声明。同类省略线：plans.release/account、evals.author、revisions.author 等，语义见盒子小字</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>关系一览表（每条连线一行，对着图查）</h3>
+      <table class="plain" style="margin-top:10px">
+        <tr><th>从（表.列）</th><th>到</th><th>类型</th><th>一句话语义</th></tr>
+        <tr><td class="mono">systems.created_by</td><td class="mono">users</td><td>必填</td><td>归属① 定义的作者</td></tr>
+        <tr><td class="mono">system_revisions.system</td><td class="mono">systems</td><td>必填</td><td>存档属于哪个系统</td></tr>
+        <tr><td class="mono">system_revisions.author</td><td class="mono">users</td><td>必填</td><td>谁保存的（审计，非归属）</td></tr>
+        <tr><td class="mono">system_releases.system / .revision</td><td class="mono">systems / system_revisions</td><td>必填</td><td>标签贴在哪行存档上</td></tr>
+        <tr><td class="mono"><b>stage_runs.executed_revision_id</b></td><td class="mono">system_revisions</td><td>必填</td><td>找到原内容的唯一保证</td></tr>
+        <tr><td class="mono"><b>stage_runs.executor</b></td><td class="mono">users</td><td>必填</td><td>归属② 执行者（分享时≠作者）</td></tr>
+        <tr><td class="mono">stage_runs.release_id</td><td class="mono">system_releases</td><td>可空</td><td>身份标记：有=发布版运行，无=试跑</td></tr>
+        <tr><td class="mono">stage_runs.plan_id</td><td class="mono">plans</td><td>可空</td><td>定时触发来源；空=手动/事件</td></tr>
+        <tr><td class="mono">stage_runs.account_id</td><td class="mono">accounts</td><td>可空</td><td>涉及账户的运行才有</td></tr>
+        <tr><td class="mono">stage_runs.inputs[].source_run_id</td><td class="mono">stage_runs（自引用）</td><td>JSONB</td><td>上游运行 + source_output_key 定位其产物</td></tr>
+        <tr><td class="mono">stage_runs.context / outputs[].object_id</td><td class="mono">stored_objects</td><td>JSONB</td><td>材料快照/行情切片/报告的字节引用</td></tr>
+        <tr><td class="mono">run_evaluations.run / .author</td><td class="mono">stage_runs / users</td><td>必填</td><td>评价钉在哪次运行、谁写的（按需建）</td></tr>
+        <tr><td class="mono">materials.created_by</td><td class="mono">users</td><td>必填</td><td>归属③ 用户级，刻意不挂 system（M3）</td></tr>
+        <tr><td class="mono">plans.created_by / .release / .account</td><td class="mono">users / system_releases / accounts</td><td>必填</td><td>归属④ 执行者的计划；release 必须指冻结发布（M3）</td></tr>
+        <tr><td class="mono">accounts.created_by</td><td class="mono">users</td><td>必填</td><td>归属⑤ 账户主人（M2 后段）</td></tr>
+        <tr><td class="mono">orders.account / .source_run</td><td class="mono">accounts / stage_runs</td><td>必填/可空</td><td>钱来自哪次运行的建议（后段）</td></tr>
+        <tr><td class="mono">stored_objects</td><td class="mono">—</td><td><b>零外键</b></td><td>不指向任何人；只被 stage_runs 的 JSONB 指着；访问权随运行走</td></tr>
+      </table>
+      <p class="sub" style="margin-top:8px">注意 <b>materials 与 stage_runs 之间没有外键</b>：运行用到材料的当刻内容时，字节由运行写进底座、编号记在运行行 context 里——材料表与运行表永不直接相连（类比见上方"字节归属规则"）。</p>
+    </div>
+
+
+<div class="caption" style="margin-top:16px"><b>表边界的四条硬规则</b>（保证"足够清晰"的不是命名，是约束）：</div>
+    <div class="rule-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px">
+      <div class="card" style="margin:0"><h3>① 一表一写入者一权限</h3><p class="sub">每张表只有一个写入方，且 SQL 权限唯一：INSERT-only（修订/发布/运行/评价）或 可 UPDATE（材料当前值/计划状态/系统根）。用触发器在库层面强制，不靠代码自觉。</p></div>
+      <div class="card" style="margin:0"><h3>② 跨域只传 ID</h3><p class="sub">执行域影响账户域 → 经 order_proposals（自己的表+校验），不直接写 orders。领域之间通过应用服务协作，禁止跨模块写表。</p></div>
+      <div class="card" style="margin:0"><h3>③ 拆表 vs 放 JSON</h3><p class="sub">被独立引用/独立查询/需要强约束 → 拆表（订单、评价）；与运行同生同死的整体 → JSONB 收进运行行（阶段定义、运行档案）。<b>逃生门</b>：某块 JSONB 出现独立高频查询/流式追加/强类型约束（钱）之一，再拆表。</p></div>
+      <div class="card" style="margin:0"><h3>④ 字节与含义分离</h3><p class="sub">stored_objects 只有字节+哈希，零外键零归属；"这份字节是什么"由引用它的运行行说明。同哈希自动去重，多运行（甚至多人）共享同一份切片。访问权随运行走。</p></div>
+    </div>
+  </section>
+
+
+  <!-- ============ ⑧ 备忘 ============ -->
+  <section class="view" id="view-memo">
+    <div class="caption">分不清的时候查这里：</div>
+    <div class="memo-grid">
+      <div class="memo"><span class="pair">输入 vs 输出</span><span class="line">执行前就存在的 = 输入；这次执行弄出来的 = 输出。一条线切开，没有第三种。</span></div>
+      <div class="memo"><span class="pair">输入怎么锁</span><span class="line">会变的（材料/行情）复制一份锁死；不会变的（定义版本/上游资产）只记引用。</span></div>
+      <div class="memo"><span class="pair">定义 vs 材料</span><span class="line">逻辑 vs 数据。"量比&gt;2才入选"=定义；股票池本身=材料。</span></div>
+      <div class="memo"><span class="pair">资产 vs 账本</span><span class="line">系统说的 vs 世界确认的。"建议买"=资产；"成交了"=账本。</span></div>
+      <div class="memo"><span class="pair">快照 vs 引用</span><span class="line">正本会变就用快照（材料/行情）；正本不可变就用引用（版本/资产）。</span></div>
+      <div class="memo"><span class="pair">节点怎么分</span><span class="line">按"谁执行"四种：📈平台数据 / 📜你的脚本 / ✨AI / 👤人工。刻意不设分支循环。</span></div>
+      <div class="memo"><span class="pair">用户要分类吗</span><span class="line">不要。分类由执行自动完成；用户只改方法、看结果、写复盘。</span></div>
+    </div>
+    <div class="verdict" style="margin-top:16px">
+      总纲一句话：<b>输入（锁进来的世界）→ 执行（封存的过程）→ 输出（自动归位的结果）。</b>
+      输入区锁死是复现的地基；输出全部不可变、各回各家（资产库/账本/评价区）；时间就是运行本身，不用单独管理。
+    </div>
+  </section>
+</main>
+
+<script>
+  document.querySelectorAll('nav button, .view-tabs button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const v = btn.dataset.view;
+      document.querySelectorAll('section.view').forEach(s => s.classList.remove('show'));
+      document.getElementById('view-' + v).classList.add('show');
+      document.querySelectorAll('nav button').forEach(b => b.classList.toggle('active', b.dataset.view === v));
+      document.querySelectorAll('.view-tabs button').forEach(b => b.classList.toggle('active', b.dataset.view === v));
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+  });
+</script>
+</body>
+</html>

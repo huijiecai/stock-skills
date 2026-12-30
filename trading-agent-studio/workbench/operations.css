@@ -1,0 +1,268 @@
+.tree .navSection {
+  font-size: 12px;
+  margin: 22px 10px 6px;
+  color: #78839b;
+}
+.process {
+  margin-top: 24px;
+}
+.document .process h3,
+.document .resourceView h3 {
+  margin: 0;
+}
+.process > .flex button,
+.resourceView > .flex button {
+  padding: 6px 10px;
+  font-size: 13px;
+}
+.stage {
+  border-bottom: 1px solid var(--line);
+  padding: 14px 0;
+}
+.stage.current {
+  background: #f7f9fe;
+  border-radius: 11px;
+  padding: 16px;
+  border: 1px solid #dfe6fb;
+  margin-top: 12px;
+}
+.stageHead,
+.itemName,
+.taskList button {
+  width: 100%;
+  justify-content: flex-start;
+  text-align: left;
+  border: 0;
+  padding: 4px 0;
+  background: none;
+  white-space: normal;
+}
+.stageHead i {
+  font: 600 12px/23px monospace;
+  color: #4562c1;
+  background: #eaf0ff;
+  padding: 0 6px;
+  border-radius: 6px;
+}
+.stageHead svg,
+.itemName svg,
+.taskList svg {
+  margin-left: auto;
+  color: #6b7b9f;
+}
+.current .stageHead svg {
+  transform: rotate(90deg);
+}
+.stage p,
+.resourceItem p,
+.catalog > p,
+.resourceView p {
+  line-height: 1.75;
+  color: #54627c;
+  margin: 8px 0 12px;
+}
+.route {
+  display: grid;
+  grid-template-columns: 66px 1fr;
+  gap: 6px;
+  align-items: baseline;
+  margin-top: 7px;
+}
+.route > div {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.route button,
+.detailLink {
+  font-size: 13px;
+  padding: 4px 8px;
+  border: 0;
+  color: #3758aa;
+  background: #edf2fe;
+  white-space: normal;
+  text-align: left;
+}
+.route.out button {
+  background: #e6f6f2;
+  color: #176d60;
+}
+.route button:hover,
+.detailLink:hover {
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+.detailLink {
+  background: transparent;
+  margin-top: 10px;
+}
+.catalog h2,
+.resourceView h2 {
+  margin: 0;
+}
+.catalog .filtersRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 16px 0;
+}
+.filtersRow label {
+  position: relative;
+  flex: 1;
+  min-width: 154px;
+  margin: 0;
+}
+.filtersRow label svg {
+  position: absolute;
+  left: 10px;
+  top: 12px;
+  color: #72809d;
+}
+.document .filtersRow input {
+  padding: 8px 6px 8px 32px;
+  margin: 0;
+  font-weight: 400;
+  height: 38px;
+}
+.document .catalog select {
+  width: auto;
+  max-width: 100%;
+  height: 38px;
+  margin: 0;
+  font-size: 13px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: white;
+  padding: 0 8px;
+}
+.modeHeading {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  background: #f4f6fb;
+  border-radius: 7px;
+  padding: 9px 12px;
+  margin-top: 16px;
+}
+.resourceItem {
+  padding: 14px 4px;
+  border-bottom: 1px solid var(--line);
+}
+.resourceItem:last-child {
+  border: 0;
+}
+.itemName {
+  font-size: 16px;
+  font-weight: 600;
+}
+.itemName:hover,
+.taskList button:hover,
+.stageHead:hover {
+  color: #3658bd;
+  background: #f4f7ff;
+}
+.resourceView {
+  margin: 20px 0 14px;
+}
+.resourceView > .flex {
+  margin: 15px 0;
+}
+.taskList,
+.permissions {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+.taskList > small {
+  background: #f5f7fa;
+  padding: 8px 14px;
+}
+.taskList button,
+.taskList p {
+  padding: 10px 14px;
+  border-bottom: 1px solid #edf0f5;
+  border-radius: 0;
+}
+.taskList button:last-child {
+  border: 0;
+}
+.relay {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  font-weight: 600;
+  color: #3859b4;
+}
+.relay svg {
+  width: 16px;
+}
+.permissions p {
+  padding: 8px 14px;
+}
+.permissions > div {
+  display: grid;
+  grid-template-columns: 1fr 52px 52px;
+  align-items: center;
+  text-align: center;
+  border-top: 1px solid var(--line);
+  padding: 10px 12px;
+  font-size: 13px;
+}
+.permissions > div > :first-child {
+  text-align: left;
+}
+.permissions input {
+  width: 17px;
+  height: 17px;
+  justify-self: center;
+  accent-color: #4365d7;
+  cursor: pointer;
+}
+.trail {
+  max-width: 100%;
+  white-space: normal;
+}
+@container (max-width:680px) {
+  .stageHead,
+  .taskList button {
+    flex-wrap: wrap;
+  }
+  .stageHead small,
+  .taskList button small {
+    order: 3;
+    width: 100%;
+  }
+  .route {
+    display: block;
+  }
+  .route > small {
+    margin-bottom: 4px;
+  }
+  .stage.current {
+    padding: 10px;
+  }
+  .catalog .filtersRow label {
+    flex-basis: 100%;
+  }
+}
+.taskList button small {
+  margin-top: 4px;
+  line-height: 1.65;
+}
+.taskSummary {
+  margin: 16px 0;
+}
+.taskSummary h2 {
+  margin: 0;
+}
+.taskSummary small {
+  margin-top: 12px;
+}
+.taskSummary p {
+  font-size: 15px;
+  line-height: 1.9;
+  color: #45516e;
+}

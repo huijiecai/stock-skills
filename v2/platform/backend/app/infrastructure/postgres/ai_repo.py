@@ -27,6 +27,20 @@ class AiRepository:
             (user_id,),
         ).fetchall()
 
+    def archive_conversation(self, conn, user_id: str, conversation_id: str) -> bool:
+        row = conn.execute(
+            "UPDATE ai_conversations SET archived_at = now() "
+            "WHERE id = %s AND user_id = %s AND archived_at IS NULL RETURNING id",
+            (conversation_id, user_id),
+        ).fetchone()
+        return row is not None
+
+    def set_title(self, conn, user_id: str, conversation_id: str, title: str) -> None:
+        conn.execute(
+            "UPDATE ai_conversations SET title = %s WHERE id = %s AND user_id = %s",
+            (title, conversation_id, user_id),
+        )
+
     def touch_conversation(self, conn, user_id: str, conversation_id: str) -> None:
         conn.execute(
             "UPDATE ai_conversations SET last_message_at = now() "
@@ -57,19 +71,33 @@ class AiRepository:
             (conversation_id, user_id),
         ).fetchall()
 
+    def list_system_messages(self, conn, user_id: str, system_id: str,
+                             exclude_conversation_id: str, limit: int = 10) -> list[dict]:
+        rows = conn.execute(
+            "SELECT m.* FROM ai_messages m "
+            "JOIN ai_conversations c ON c.id = m.conversation_id "
+            "WHERE m.user_id = %s AND c.user_id = %s AND c.context_system_id = %s "
+            "AND c.archived_at IS NULL AND c.id <> %s "
+            "ORDER BY m.created_at DESC LIMIT %s",
+            (user_id, user_id, system_id, exclude_conversation_id, limit),
+        ).fetchall()
+        return list(reversed(rows))
+
     def create_proposal(self, conn, *, user_id: str, conversation_id: str | None,
-                        source_message_id: str | None, target_system_id: str,
-                        target_draft_id: str, base_system_revision_id: str,
+                        source_message_id: str | None, action_type: str = 'patch_system_draft',
+                        target_system_id: str | None = None,
+                        target_draft_id: str | None = None,
+                        base_system_revision_id: str | None = None,
                         command_payload: dict, preview: dict, summary: str,
                         created_by: str) -> dict:
         return conn.execute(
             "INSERT INTO action_proposals (user_id, conversation_id, source_message_id, "
             " action_type, target_system_id, target_draft_id, base_system_revision_id, "
             " command_payload, preview, summary, created_by_user_id) "
-            "VALUES (%s,%s,%s,'patch_system_draft',%s,%s,%s,%s,%s,%s,%s) RETURNING *",
-            (user_id, conversation_id, source_message_id, target_system_id,
-             target_draft_id, base_system_revision_id, Json(command_payload), Json(preview),
-             summary, created_by),
+            "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *",
+            (user_id, conversation_id, source_message_id, action_type,
+             target_system_id, target_draft_id, base_system_revision_id,
+             Json(command_payload), Json(preview), summary, created_by),
         ).fetchone()
 
     def get_proposal(self, conn, user_id: str, proposal_id: str) -> dict | None:

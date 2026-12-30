@@ -1,12 +1,13 @@
 """AI 工作台接口（M1 最小闭环，同步回复；流式按设计 §21 后补）。"""
 from fastapi import APIRouter, Depends, Header, Request
 from pydantic import BaseModel, field_validator
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 
 from app.api.deps import CurrentUser, ai_service, current_user, db_conn
 from app.api.envelope import ok
 from app.domain.common.errors import ValidationFailed
 from app.infrastructure.postgres.idempotency import run_idempotent
+import json
 
 router = APIRouter(prefix="/api/v1", tags=["ai"])
 
@@ -18,6 +19,7 @@ class ConversationCreateRequest(BaseModel):
 
 class SendMessageRequest(BaseModel):
     parts: list[dict]
+    model: str | None = None
 
     @field_validator("parts")
     @classmethod
@@ -50,10 +52,26 @@ def create_conversation(body: ConversationCreateRequest, request: Request,
     return JSONResponse(status_code=code, content=ok(request, data))
 
 
+@router.get("/ai/models")
+def list_models(request: Request):
+    settings = request.app.state.settings
+    models = [item.strip() for item in settings.llm_models.split(",") if item.strip()]
+    if settings.llm_model not in models:
+        models.insert(0, settings.llm_model)
+    return ok(request, {"models": models, "default": settings.llm_model})
+
+
 @router.get("/ai/conversations")
 def list_conversations(request: Request, user: CurrentUser = Depends(current_user),
                        conn=Depends(db_conn)):
     return ok(request, {"conversations": ai_service(request).list_conversations(conn, user.id)})
+
+
+@router.post("/ai/conversations/{conversation_id}:archive")
+def archive_conversation(conversation_id: str, request: Request,
+                         user: CurrentUser = Depends(current_user), conn=Depends(db_conn)):
+    ai_service(request).archive_conversation(conn, user.id, conversation_id)
+    return ok(request, {"archived": True})
 
 
 @router.get("/ai/conversations/{conversation_id}")
@@ -71,7 +89,7 @@ def send_message(conversation_id: str, body: SendMessageRequest, request: Reques
 
     def handler(c) -> tuple[int, dict]:
         result = service.send_message(
-            c, user_id=user.id, conversation_id=conversation_id, parts=body.parts,
+            c, user_id=user.id, conversation_id=conversation_id, parts=body.parts, model=body.model,
         )
         return 200, result | {"idempotencyKey": key}
 
@@ -80,6 +98,56 @@ def send_message(conversation_id: str, body: SendMessageRequest, request: Reques
     code, data = run_idempotent(conn, user_id=user.id, scope="ai.message",
                                 key=key, request_hash=body_hash, handler=handler)
     return JSONResponse(status_code=code, content=ok(request, data))
+
+
+@router.post("/ai/conversations/{conversation_id}/messages:stream")
+async def stream_message(conversation_id: str, body: SendMessageRequest, request: Request,
+                         user: CurrentUser = Depends(current_user), conn=Depends(db_conn)):
+    """SSE：状态 → 用户消息 → 模型增量 → 校验 → 最终消息/提案。
+
+    注意：当前流式请求不做幂等重放（同步 /messages 才做）；前端每次发送生成新 key。
+    """
+    _idem(request)
+    service = ai_service(request)
+
+    def event(name: str, payload: dict) -> str:
+        return f"event: {name}\ndata: {json.dumps(payload, ensure_ascii=False, default=str)}\n\n"
+
+    async def generate():
+        yield event("status", {"stage": "prepare", "label": "读取当前系统与最近对话"})
+        try:
+            prepared = service.prepare_stream(
+                conn, user_id=user.id, conversation_id=conversation_id, parts=body.parts, model=body.model,
+            )
+        except Exception as exc:  # noqa: BLE001
+            yield event("error", {"message": str(exc)})
+            return
+
+        yield event("user", {"message": prepared["userMessage"]})
+        yield event("status", {"stage": "model", "label": "模型正在生成回复"})
+        turn = None
+        try:
+            async for item in service.stream_turn(prepared):
+                if item.get("type") == "delta":
+                    yield event("delta", {"text": item.get("text", "")})
+                elif item.get("type") == "final":
+                    turn = item.get("turn")
+            if turn is None:
+                raise RuntimeError("模型没有返回完整结果")
+            yield event("status", {"stage": "validate", "label": "校验提案与草稿"})
+            result = service.finish_stream(
+                conn, user_id=user.id, conversation_id=conversation_id,
+                prepared=prepared, turn=turn,
+            )
+            yield event("status", {"stage": "done", "label": "完成"})
+            yield event("final", result)
+        except Exception as exc:  # noqa: BLE001
+            yield event("error", {"message": str(exc)})
+
+    return StreamingResponse(generate(), media_type="text/event-stream", headers={
+        "Cache-Control": "no-cache",
+        "X-Accel-Buffering": "no",
+    })
 
 
 @router.post("/action-proposals/{proposal_id}:confirm")

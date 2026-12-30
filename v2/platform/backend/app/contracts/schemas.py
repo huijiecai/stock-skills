@@ -55,7 +55,7 @@ class UploadCreateRequest(BaseModel):
 
 class SystemCreateRequest(BaseModel):
     name: str
-    code: str
+    code: str = ""
     icon_key: str = "folder"
     description: str = ""
     objective: str = ""
@@ -72,7 +72,7 @@ class SystemCreateRequest(BaseModel):
     @classmethod
     def code_normalized(cls, v: str) -> str:
         code = (v or "").strip().upper()
-        if not re.match(r"^[A-Z][A-Z0-9]{1,5}$", code):
+        if code and not re.match(r"^[A-Z][A-Z0-9]{1,5}$", code):
             raise ValueError("系统短码不合法（2–6 位，大写字母开头，可含数字）")
         return code
 

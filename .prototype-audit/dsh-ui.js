@@ -1,0 +1,3 @@
+const { chromium } = require('playwright-core');
+const path=process.env.HOME+'/Library/Caches/ms-playwright/chromium_headless_shell-1228/chrome-headless-shell-mac-arm64/chrome-headless-shell';
+(async()=>{const b=await chromium.launch({executablePath:path,args:['--no-sandbox']});const p=await b.newPage({viewport:{width:1440,height:960}});await p.goto('http://127.0.0.1:3080',{waitUntil:'networkidle',timeout:60000}).catch(e=>console.log(e.message));await p.waitForTimeout(1500);await p.screenshot({path:'dsh-ui.png'});console.log((await p.locator('body').innerText()).slice(0,1000));await b.close();})();

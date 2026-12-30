@@ -1,0 +1,340 @@
+[
+ {
+  "day": "2026-10-21",
+  "id": "C-2026-10-21-G0e63e5",
+  "source": "G0e63e5",
+  "targets": [
+   "G0f97a5",
+   "Ga909ad"
+  ],
+  "age": 0,
+  "status": "待检验",
+  "anchors": [
+   "605189",
+   "603386",
+   "300852"
+  ],
+  "prior": "延续",
+  "challenge": 0
+ },
+ {
+  "day": "2026-10-22",
+  "id": "C-2026-10-21-G0e63e5",
+  "source": "G0e63e5",
+  "targets": [
+   "G0f97a5",
+   "Ga909ad"
+  ],
+  "age": 1,
+  "status": "待检验",
+  "anchors": [
+   "605189",
+   "603386",
+   "300852"
+  ],
+  "prior": "延续",
+  "challenge": 0
+ },
+ {
+  "day": "2026-10-23",
+  "id": "C-2026-10-21-G0e63e5",
+  "source": "G0e63e5",
+  "targets": [
+   "G0f97a5",
+   "Ga909ad"
+  ],
+  "age": 2,
+  "status": "待检验",
+  "anchors": [
+   "605189",
+   "603386",
+   "300852"
+  ],
+  "prior": "延续",
+  "challenge": 0
+ },
+ {
+  "day": "2026-10-26",
+  "id": "C-2026-10-21-G0e63e5",
+  "source": "G0e63e5",
+  "targets": [
+   "G0f97a5",
+   "Ga909ad"
+  ],
+  "age": 3,
+  "status": "到期",
+  "anchors": [
+   "605189",
+   "603386",
+   "300852"
+  ],
+  "prior": "延续",
+  "challenge": 0,
+  "winners": [
+   "G0f97a5",
+   "Ga909ad"
+  ]
+ },
+ {
+  "day": "2026-11-02",
+  "id": "C-2026-11-02-G44bd58",
+  "source": "G44bd58",
+  "targets": [
+   "G122d24",
+   "G20b664"
+  ],
+  "age": 0,
+  "status": "待检验",
+  "anchors": [
+   "001219",
+   "600838",
+   "601956"
+  ],
+  "prior": "延续",
+  "challenge": 1
+ },
+ {
+  "day": "2026-11-03",
+  "id": "C-2026-11-02-G44bd58",
+  "source": "G44bd58",
+  "targets": [
+   "G122d24",
+   "G20b664"
+  ],
+  "age": 1,
+  "status": "受挑战",
+  "anchors": [
+   "001219",
+   "600838",
+   "601956"
+  ],
+  "prior": "延续",
+  "challenge": 1,
+  "winners": []
+ },
+ {
+  "day": "2026-11-04",
+  "id": "C-2026-11-04-Gaf0cf3",
+  "source": "Gaf0cf3",
+  "targets": [
+   "G6bb692",
+   "Gcc8a6d"
+  ],
+  "age": 0,
+  "status": "待检验",
+  "anchors": [
+   "002086",
+   "000417",
+   "605338"
+  ],
+  "prior": "延续",
+  "challenge": 1
+ },
+ {
+  "day": "2026-11-05",
+  "id": "C-2026-11-04-Gaf0cf3",
+  "source": "Gaf0cf3",
+  "targets": [
+   "G6bb692",
+   "Gcc8a6d"
+  ],
+  "age": 1,
+  "status": "获支持",
+  "anchors": [
+   "002086",
+   "000417",
+   "605338"
+  ],
+  "prior": "延续",
+  "challenge": 1,
+  "winners": [
+   "Gcc8a6d"
+  ]
+ },
+ {
+  "day": "2026-11-12",
+  "id": "C-2026-11-12-G0e63e5",
+  "source": "G0e63e5",
+  "targets": [
+   "Gaf0cf3"
+  ],
+  "age": 0,
+  "status": "待检验",
+  "anchors": [
+   "605488",
+   "603381",
+   "300825"
+  ],
+  "prior": "延续",
+  "challenge": 1
+ },
+ {
+  "day": "2026-11-13",
+  "id": "C-2026-11-12-G0e63e5",
+  "source": "G0e63e5",
+  "targets": [
+   "G4de676",
+   "Gaf0cf3"
+  ],
+  "age": 1,
+  "status": "待检验",
+  "anchors": [
+   "605488",
+   "603381",
+   "300825"
+  ],
+  "prior": "延续",
+  "challenge": 1
+ },
+ {
+  "day": "2026-11-16",
+  "id": "C-2026-11-12-G0e63e5",
+  "source": "G0e63e5",
+  "targets": [
+   "G221fed",
+   "G4de676",
+   "Gaf0cf3",
+   "Gbf68a8"
+  ],
+  "age": 2,
+  "status": "待检验",
+  "anchors": [
+   "605488",
+   "603381",
+   "300825"
+  ],
+  "prior": "延续",
+  "challenge": 1
+ },
+ {
+  "day": "2026-11-17",
+  "id": "C-2026-11-12-G0e63e5",
+  "source": "G0e63e5",
+  "targets": [
+   "G221fed",
+   "G4de676",
+   "Gaf0cf3",
+   "Gbf68a8"
+  ],
+  "age": 3,
+  "status": "到期",
+  "anchors": [
+   "605488",
+   "603381",
+   "300825"
+  ],
+  "prior": "延续",
+  "challenge": 1,
+  "winners": [
+   "G221fed",
+   "Gbf68a8"
+  ]
+ },
+ {
+  "day": "2026-11-19",
+  "id": "C-2026-11-19-G3c5822",
+  "source": "G3c5822",
+  "targets": [
+   "G34343f",
+   "G5a806e"
+  ],
+  "age": 0,
+  "status": "待检验",
+  "anchors": [
+   "600410",
+   "603118",
+   "000062"
+  ],
+  "prior": "延续",
+  "challenge": 0
+ },
+ {
+  "day": "2026-11-20",
+  "id": "C-2026-11-19-G3c5822",
+  "source": "G3c5822",
+  "targets": [
+   "G34343f",
+   "G5a806e"
+  ],
+  "age": 1,
+  "status": "待检验",
+  "anchors": [
+   "600410",
+   "603118",
+   "000062"
+  ],
+  "prior": "延续",
+  "challenge": 0
+ },
+ {
+  "day": "2026-11-23",
+  "id": "C-2026-11-19-G3c5822",
+  "source": "G3c5822",
+  "targets": [
+   "G34343f",
+   "G5a806e"
+  ],
+  "age": 2,
+  "status": "待检验",
+  "anchors": [
+   "600410",
+   "603118",
+   "000062"
+  ],
+  "prior": "延续",
+  "challenge": 0
+ },
+ {
+  "day": "2026-11-24",
+  "id": "C-2026-11-19-G3c5822",
+  "source": "G3c5822",
+  "targets": [
+   "G34343f",
+   "G5a806e"
+  ],
+  "age": 3,
+  "status": "获支持",
+  "anchors": [
+   "600410",
+   "603118",
+   "000062"
+  ],
+  "prior": "延续",
+  "challenge": 0,
+  "winners": [
+   "G34343f",
+   "G5a806e"
+  ]
+ },
+ {
+  "day": "2026-12-01",
+  "id": "C-2026-12-01-Ge5a8b9",
+  "source": "Ge5a8b9",
+  "targets": [],
+  "age": 0,
+  "status": "待检验",
+  "anchors": [
+   "603960",
+   "002579",
+   "300394"
+  ],
+  "prior": "延续",
+  "challenge": 0
+ },
+ {
+  "day": "2026-12-02",
+  "id": "C-2026-12-01-Ge5a8b9",
+  "source": "Ge5a8b9",
+  "targets": [],
+  "age": 1,
+  "status": "受挑战",
+  "anchors": [
+   "603960",
+   "002579",
+   "300394"
+  ],
+  "prior": "延续",
+  "challenge": 0,
+  "winners": []
+ }
+]

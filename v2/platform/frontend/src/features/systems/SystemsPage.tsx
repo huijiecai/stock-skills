@@ -1,186 +1,144 @@
+import { ArrowRightOutlined, PlusOutlined, RobotOutlined } from '@ant-design/icons'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Button, Drawer, Form, Input, message } from 'antd'
-import { ArrowRightOutlined, PlusOutlined, SearchOutlined } from '@ant-design/icons'
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { systemsApi } from '../../api/endpoints'
 import type { SystemSummary } from '../../api/types'
-import { SYSTEM_ICONS, directoryStatus, systemIcon } from '../../shared/systemIcons'
-import { StatusTag } from '../../shared/StatusTag'
-
-type Filter = '全部' | '已发布' | '有修改' | '仅草稿' | '已归档'
+import { directoryStatus, systemIcon } from '../../shared/systemIcons'
+import { AiCreateSheet } from '../ai/AiCreateSheet'
 
 export function SystemsPage() {
   const navigate = useNavigate()
   const qc = useQueryClient()
-  const [createOpen, setCreateOpen] = useState(false)
-  const [filter, setFilter] = useState<Filter>('全部')
-  const [query, setQuery] = useState('')
-  const [form] = Form.useForm<{ name: string; code: string; description?: string; icon_key?: string }>()
+  const [creating, setCreating] = useState(false)
+  const [aiCreating, setAiCreating] = useState(false)
 
-  // 拉全量（含已归档）供筛选计数；后端 status=all
-  const systems = useQuery({
-    queryKey: ['systems', 'all'],
-    queryFn: () => systemsApi.list('all'),
-  })
-
-  const counts = useMemo(() => {
-    const list = systems.data ?? []
-    return {
-      '全部': list.length,
-      '已发布': list.filter(s => directoryStatus(s) === '已发布').length,
-      '有修改': list.filter(s => directoryStatus(s) === '有修改').length,
-      '仅草稿': list.filter(s => directoryStatus(s) === '仅草稿').length,
-      '已归档': list.filter(s => directoryStatus(s) === '已归档').length,
-    } as Record<Filter, number>
-  }, [systems.data])
-
-  const visible = useMemo(() => {
-    const list = systems.data ?? []
-    const q = query.trim()
-    return list.filter(s => (filter === '全部' || directoryStatus(s) === filter)
-      && (!q || s.name.includes(q) || s.code.includes(q.toUpperCase())
-        || (s.description ?? '').includes(q)))
-  }, [systems.data, filter, query])
-
+  const systems = useQuery({ queryKey: ['systems', 'active'], queryFn: () => systemsApi.list('active') })
   const create = useMutation({
-    mutationFn: (v: { name: string; code: string; description?: string; icon_key?: string }) =>
-      systemsApi.create(v),
+    mutationFn: (payload: { name: string; code: string; description: string }) => systemsApi.create(payload),
     onSuccess: (system) => {
       qc.invalidateQueries({ queryKey: ['systems'] })
-      setCreateOpen(false)
-      form.resetFields()
-      message.success('系统已创建，先创建第一个阶段')
       navigate(`/systems/${system.id}`)
     },
-    onError: (e: Error) => message.error(e.message),
-  })
-
-  const code = Form.useWatch('code', form)
-  const iconKey = Form.useWatch('icon_key', form)
-  const codeCheck = useQuery({
-    queryKey: ['code-available', code],
-    queryFn: () => systemsApi.codeAvailable(code),
-    enabled: /^[A-Z][A-Z0-9]{1,5}$/.test(code ?? ''),
   })
 
   return (
-    <main className="page-shell">
-      <div className="page-intro">
+    <main className="page">
+      <div className="page-head">
         <div>
           <div className="eyebrow">交易系统</div>
-          <h1>你的交易系统目录</h1>
-          <p>每套系统拥有独立的策略、运行、证据和版本履历。</p>
+          <h1 className="page-title">你的方法，都在这里</h1>
+          <p className="page-lede">开发、试跑、验证、发布、部署，一套系统一条证据链。</p>
         </div>
-        <button className="primary-button" onClick={() => setCreateOpen(true)}>
-          <PlusOutlined />新建交易系统
-        </button>
-      </div>
-
-      <div className="directory-toolbar">
-        <label className="search-box">
-          <SearchOutlined />
-          <input value={query} onChange={e => setQuery(e.target.value)}
-            placeholder="搜索交易系统" aria-label="搜索交易系统" />
-        </label>
-        <div className="filter-tabs">
-          {(['全部', '已发布', '有修改', '仅草稿', '已归档'] as Filter[]).map(item => (
-            <button key={item} className={filter === item ? 'selected' : ''}
-              onClick={() => setFilter(item)}>
-              {item}<span>{counts[item]}</span>
-            </button>
-          ))}
+        <div className="page-actions">
+          <button className="btn ghost" onClick={() => setAiCreating(true)}>
+            <RobotOutlined /> AI 新建
+          </button>
+          <button className="btn primary" onClick={() => setCreating(true)}>
+            <PlusOutlined /> 新建系统
+          </button>
         </div>
       </div>
 
-      <section className="panel directory-panel">
-        <div className="directory-head">
-          <span>交易系统</span><span>定义状态</span><span>版本</span><span>最近活动</span><span />
-        </div>
-        {visible.map(s => <SystemRow key={s.id} system={s} onOpen={() => navigate(`/systems/${s.id}`)} />)}
-        {visible.length === 0 && (
-          <div className="empty-state">
-            {systems.data?.length === 0
-              ? '还没有交易系统——点击右上角「新建交易系统」创建第一套'
-              : '没有匹配的交易系统'}
+      <div className="systems-grid">
+        {systems.isLoading && [0, 1, 2].map(i => (
+          <div className="system-card" key={i} aria-hidden="true">
+            <div className="skeleton" style={{ width: 34, height: 34 }} />
+            <div className="skeleton" style={{ width: '55%', height: 22, marginTop: 20 }} />
+            <div className="skeleton" style={{ width: '85%', marginTop: 8 }} />
+            <div className="skeleton" style={{ width: '70%', height: 32, marginTop: 'auto' }} />
+          </div>
+        ))}
+        {(systems.data ?? []).map(system => (
+          <SystemCard key={system.id} system={system} onClick={() => navigate(`/systems/${system.id}`)} />
+        ))}
+        {!systems.isLoading && systems.data?.length === 0 && (
+          <div className="empty" style={{ gridColumn: '1 / -1' }}>
+            还没有系统。创建第一套，把判断写下来。
           </div>
         )}
-      </section>
+      </div>
 
-      <Drawer title="新建交易系统" open={createOpen} onClose={() => setCreateOpen(false)} width={440}>
-        <Form form={form} layout="vertical" onFinish={v => create.mutate(v)}
-          initialValues={{ icon_key: 'trend' }}>
-          <Form.Item name="name" label="系统名称" rules={[{ required: true }]}>
-            <Input placeholder="例如：首板接力" />
-          </Form.Item>
-          <Form.Item name="code" label="英文短码（进入运行编号，首次运行后冻结）"
-            rules={[
-              { required: true },
-              { pattern: /^[A-Z][A-Z0-9]{1,5}$/, message: '2–6 位，大写字母开头，可含数字',
-                transform: (v: string) => v?.toUpperCase() },
-            ]}
-            normalize={(v: string) => v?.toUpperCase()}>
-            <Input placeholder="MOMO" maxLength={6} />
-          </Form.Item>
-          {code && /^[A-Z][A-Z0-9]{1,5}$/.test(code) && (
-            <div style={{ marginBottom: 16 }}>
-              {codeCheck.data === false
-                ? <span className="status-tag status-bad">短码已被占用</span>
-                : codeCheck.data === true
-                  ? <span className="status-tag status-good">短码可用</span>
-                  : <span className="status-tag status-draft">检查中…</span>}
-            </div>
-          )}
-          <Form.Item name="icon_key" label="方法类型图标">
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              {Object.entries(SYSTEM_ICONS).map(([key, { Icon, color }]) => (
-                <button key={key} type="button" className="system-icon"
-                  style={{ border: iconKey === key ? `2px solid ${color}` : '1px solid var(--p-line)',
-                    background: iconKey === key ? `${color}12` : '#fff', cursor: 'pointer' }}
-                  onClick={() => form.setFieldValue('icon_key', key)}>
-                  <Icon />
-                </button>
-              ))}
-            </div>
-          </Form.Item>
-          <Form.Item name="description" label="一句话描述">
-            <Input.TextArea rows={3} placeholder="这套系统在什么市场里做什么判断" />
-          </Form.Item>
-          <Button type="primary" htmlType="submit" block loading={create.isPending}
-            disabled={codeCheck.data === false}>
-            创建
-          </Button>
-        </Form>
-      </Drawer>
+      {creating && <CreateSystemSheet onClose={() => setCreating(false)}
+        onCreate={async (payload) => { await create.mutateAsync(payload) }} error={create.error as Error | null} />}
+      <AiCreateSheet open={aiCreating} onClose={() => setAiCreating(false)}
+        onCreated={(systemId) => { setAiCreating(false); navigate(`/systems/${systemId}`) }} />
     </main>
   )
 }
 
-function SystemRow({ system: s, onOpen }: { system: SystemSummary; onOpen: () => void }) {
-  const { Icon, color } = systemIcon(s.iconKey)
+function SystemCard({ system, onClick }: { system: SystemSummary; onClick: () => void }) {
+  const { Icon, color } = systemIcon(system.iconKey)
+  const status = directoryStatus(system)
+  const statusClass = status === '已发布' ? 'published' : status === '有修改' ? 'dirty' : status === '已归档' ? 'archived' : ''
   return (
-    <button className="system-row" onClick={onOpen}>
-      <span className="system-icon" style={{ background: `${color}12`, color }}><Icon /></span>
-      <span className="system-main">
-        <strong>{s.name}</strong>
-        <small>{s.description || `${s.stageCount} 个阶段 · ${s.code}`}</small>
-      </span>
-      <span><StatusTag status={directoryStatus(s)} /></span>
-      <span className="system-version">
-        <b>{s.latestReleaseVersion != null ? `v${s.latestReleaseVersion}` : '尚未发布'}</b>
-        <small>{s.latestReleaseVersion != null ? '当前发布版' : '工作草稿'}</small>
-      </span>
-      <span className="system-validation">
-        <b>{formatTime(s.lastActivityAt)}</b>
-        <small>最近活动</small>
-      </span>
-      <span className="row-arrow"><ArrowRightOutlined /></span>
+    <button className="system-card" onClick={onClick}>
+      <div className="system-card-top">
+        <span className="system-icon" style={{ background: `${color}12`, color }}><Icon /></span>
+        <span className={`system-status ${statusClass}`}>{status}</span>
+      </div>
+      <h2>{system.name}</h2>
+      <p className="desc">{system.description || '还没有写这套系统的判断说明'}</p>
+      <div className="system-stats">
+        <span>阶段<b>{system.stageCount}</b></span>
+        <span>草稿修订<b>v{system.revisionNo}</b></span>
+        <span>发布版<b>{system.latestReleaseVersion != null ? `v${system.latestReleaseVersion}` : '—'}</b></span>
+      </div>
+      <div className="system-foot">
+        <span className="chip">{system.latestReleaseVersion != null ? '已发布' : '尚未发布'}</span>
+        <span className="chip">仅定义</span>
+        <span className="chip">{formatTime(system.lastActivityAt)}</span>
+        <ArrowRightOutlined />
+      </div>
     </button>
+  )
+}
+
+function CreateSystemSheet({ onClose, onCreate, error }: {
+  onClose: () => void
+  onCreate: (payload: { name: string; code: string; description: string }) => Promise<void>
+  error: Error | null
+}) {
+  const [name, setName] = useState('')
+  const [description, setDescription] = useState('')
+  const [busy, setBusy] = useState(false)
+  const valid = name.trim().length > 0
+  return (
+    <div className="sheet-backdrop" onMouseDown={onClose}>
+      <form className="sheet small" onMouseDown={e => e.stopPropagation()}
+        onSubmit={async (e) => {
+          e.preventDefault(); if (!valid) return
+          setBusy(true)
+          try { await onCreate({ name: name.trim(), code: '', description: description.trim() }) }
+          finally { setBusy(false) }
+        }}>
+        <header className="sheet-head">
+          <div><h3>新建系统</h3><p>先写名称和判断说明，阶段可以在工作区里补</p></div>
+          <button type="button" className="sheet-close" onClick={onClose} aria-label="关闭">×</button>
+        </header>
+        <div className="sheet-body">
+          <label className="field"><span>系统名称</span>
+            <input value={name} onChange={e => setName(e.target.value)} placeholder="例如：首板接力" autoFocus />
+          </label>
+          <label className="field"><span>一句话说明</span>
+            <textarea rows={3} value={description} onChange={e => setDescription(e.target.value)}
+              placeholder="这套系统靠什么判断赚钱？" />
+          </label>
+          {error && <p className="auth-error">{error.message}</p>}
+        </div>
+        <footer className="sheet-foot">
+          <span style={{ flex: 1 }} />
+          <button type="button" className="btn ghost" onClick={onClose}>取消</button>
+          <button className="btn primary" disabled={!valid || busy} type="submit">
+            {busy ? '创建中…' : '创建系统'}
+          </button>
+        </footer>
+      </form>
+    </div>
   )
 }
 
 function formatTime(iso: string | null): string {
   if (!iso) return '—'
-  return new Date(iso).toLocaleString('zh-CN',
-    { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+  return new Date(iso).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })
 }

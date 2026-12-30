@@ -1,75 +1,71 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Button, Form, Input, Tabs, message } from 'antd'
+import { useQueryClient } from '@tanstack/react-query'
+import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { authApi } from '../../api/endpoints'
 
 export function LoginPage() {
   const navigate = useNavigate()
   const qc = useQueryClient()
+  const [mode, setMode] = useState<'login' | 'register'>('login')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [displayName, setDisplayName] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
 
-  const login = useMutation({
-    mutationFn: (v: { email: string; password: string }) => authApi.login(v.email, v.password),
-    onSuccess: async () => { await qc.invalidateQueries(); navigate('/ai', { replace: true }) },
-    onError: (e: Error) => message.error(e.message),
-  })
-  const register = useMutation({
-    mutationFn: (v: { email: string; password: string; displayName: string }) =>
-      authApi.register(v.email, v.password, v.displayName),
-    onSuccess: async () => { await qc.invalidateQueries(); navigate('/ai', { replace: true }) },
-    onError: (e: Error) => message.error(e.message),
-  })
+  async function submit(e: React.FormEvent) {
+    e.preventDefault()
+    setError(''); setBusy(true)
+    try {
+      if (mode === 'login') await authApi.login(email, password)
+      else await authApi.register(email, password, displayName)
+      await qc.invalidateQueries({ queryKey: ['me'] })
+      navigate('/systems', { replace: true })
+    } catch (err) {
+      setError((err as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
 
   return (
-    <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center',
-      justifyContent: 'center', background: 'var(--p-bg)' }}>
-      <div className="p-card" style={{ width: 390, padding: '28px 28px 20px' }}>
-        <div style={{ textAlign: 'center', marginBottom: 20 }}>
-          <div style={{ fontSize: 26, fontWeight: 700, letterSpacing: 1 }}>验法</div>
-          <div style={{ color: 'var(--p-soft)', fontSize: 12.5, marginTop: 4 }}>
-            AI 交易系统经营平台
-          </div>
+    <div className="auth-page">
+      <form className="auth-card" onSubmit={submit}>
+        <div className="auth-brand">
+          <span className="auth-mark" aria-hidden="true">验</span>
+          <h1>验法</h1>
+          <p>交易策略工作台</p>
         </div>
-        <Tabs
-          items={[
-            {
-              key: 'login', label: '登录',
-              children: (
-                <Form layout="vertical" onFinish={(v) => login.mutate(v)}>
-                  <Form.Item name="email" label="邮箱" rules={[{ required: true }]}>
-                    <Input placeholder="you@example.com" />
-                  </Form.Item>
-                  <Form.Item name="password" label="密码" rules={[{ required: true }]}>
-                    <Input.Password />
-                  </Form.Item>
-                  <Button type="primary" htmlType="submit" block loading={login.isPending}>
-                    登 录
-                  </Button>
-                </Form>
-              ),
-            },
-            {
-              key: 'register', label: '注册',
-              children: (
-                <Form layout="vertical" onFinish={(v) => register.mutate(v)}>
-                  <Form.Item name="email" label="邮箱" rules={[{ required: true, type: 'email' }]}>
-                    <Input placeholder="you@example.com" />
-                  </Form.Item>
-                  <Form.Item name="displayName" label="昵称">
-                    <Input />
-                  </Form.Item>
-                  <Form.Item name="password" label="密码（至少 8 位）"
-                    rules={[{ required: true, min: 8 }]}>
-                    <Input.Password />
-                  </Form.Item>
-                  <Button type="primary" htmlType="submit" block loading={register.isPending}>
-                    注 册
-                  </Button>
-                </Form>
-              ),
-            },
-          ]}
-        />
-      </div>
+        <div className="auth-tabs">
+          <button type="button" className={`auth-tab ${mode === 'login' ? 'active' : ''}`}
+            onClick={() => { setMode('login'); setError('') }}>登录</button>
+          <button type="button" className={`auth-tab ${mode === 'register' ? 'active' : ''}`}
+            onClick={() => { setMode('register'); setError('') }}>注册</button>
+        </div>
+        <div className="auth-form">
+          <label className="field"><span>邮箱</span>
+            <input type="email" autoComplete="username" value={email}
+              onChange={e => setEmail(e.target.value)} placeholder="owner@trader.local" required />
+          </label>
+          {mode === 'register' && (
+            <label className="field"><span>昵称</span>
+              <input value={displayName} onChange={e => setDisplayName(e.target.value)} placeholder="怎么称呼你" />
+            </label>
+          )}
+          <label className="field"><span>密码</span>
+            <input type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+              value={password} onChange={e => setPassword(e.target.value)} placeholder="至少 8 位" required />
+          </label>
+          {error && <p className="auth-error">{error}</p>}
+          <button className="btn primary auth-submit" type="submit" disabled={busy}>
+            {busy ? '处理中…' : mode === 'login' ? '进入工作台' : '注册并进入'}
+          </button>
+          <button type="button" className="auth-switch"
+            onClick={() => { setMode(mode === 'login' ? 'register' : 'login'); setError('') }}>
+            {mode === 'login' ? '第一次使用？创建账号' : '已有账号？返回登录'}
+          </button>
+        </div>
+      </form>
     </div>
   )
 }

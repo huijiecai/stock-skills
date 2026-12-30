@@ -1,0 +1,359 @@
+.filters {
+  margin: 20px 0;
+}
+.filters input {
+  padding: 9px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  width: 170px;
+}
+.sys {
+  overflow-wrap: anywhere;
+}
+.sys p {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+main .work:has(.studio) {
+  max-width: none;
+  height: 100%;
+  padding: 0;
+}
+.studio {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+}
+.editorHead {
+  padding: 16px 22px 10px;
+  background: white;
+}
+.editorHead b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 33%;
+  white-space: nowrap;
+}
+.editorHead button:first-child,
+.branch button,
+.ref {
+  border: 0;
+  color: #63718e;
+}
+.studio > .tabs {
+  background: white;
+  margin: 0;
+  padding: 0 18px;
+}
+.designPane {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+}
+.tree {
+  background: #fff;
+  border-right: 1px solid var(--line);
+  padding: 14px 10px;
+  overflow: auto;
+}
+.tree button {
+  border: 0;
+  display: block;
+  text-align: left;
+  padding: 8px 10px;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 13px;
+}
+.tree > button,
+.tree > div > button {
+  width: 100%;
+}
+.tree > div > button {
+  padding-left: 22px;
+}
+.tree svg {
+  width: 15px;
+  height: 15px;
+  vertical-align: middle;
+  margin-right: 8px;
+  margin-top: -2px;
+}
+.tree .branch {
+  margin-top: 13px;
+}
+.branch button {
+  padding: 6px;
+  font-size: 12px;
+  color: #75809b;
+}
+.branch button svg {
+  margin-right: 3px;
+}
+.document {
+  margin: 21px;
+  padding: 24px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.document h2 {
+  margin: 4px 0 20px;
+  font-size: 21px;
+}
+.document h3 {
+  margin-top: 24px;
+}
+.document textarea {
+  height: 130px;
+  line-height: 1.8;
+  font-size: 14px;
+}
+.document textarea.tall {
+  height: 290px;
+}
+.document .flex label {
+  margin: 0;
+  flex: 1;
+}
+.document .check {
+  margin: 8px 0;
+  gap: 6px;
+}
+.document select {
+  display: block;
+  margin-top: 8px;
+  width: 100%;
+}
+.document details {
+  margin: 10px 0;
+  padding: 12px;
+}
+.document .opts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 2px 8px;
+  margin-top: 10px;
+}
+.ref {
+  width: 100%;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+}
+.studio > .box,
+.studio > p,
+.studio > .graph {
+  margin: 18px;
+}
+.studio > .graph {
+  flex: 1;
+  min-height: 380px;
+}
+.studio .graph .react-flow__node div:not(.react-flow__handle) {
+  font-size: 12px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  color: #6c7891;
+}
+@container (max-width:785px) {
+  .designPane {
+    grid-template-columns: 170px minmax(0, 1fr);
+  }
+  .document {
+    margin: 10px;
+    padding: 16px;
+  }
+  .tree {
+    padding: 10px 4px;
+  }
+  .tree > div > button {
+    padding-left: 12px;
+  }
+  .editorHead {
+    padding: 10px;
+    gap: 3px;
+  }
+}
+@container (max-width:558px) {
+  .designPane {
+    display: block;
+    overflow: auto;
+  }
+  .tree {
+    height: 188px;
+    border-bottom: 1px solid var(--line);
+  }
+  .studio > .tabs {
+    gap: 2px;
+    padding: 0;
+  }
+  .studio > .tabs button {
+    padding: 9px;
+  }
+  .editorHead b {
+    display: none;
+  }
+  .editorHead button {
+    padding: 6px;
+  }
+  .document {
+    overflow: visible;
+  }
+}
+.treeSearch {
+  position: sticky;
+  top: -14px;
+  display: flex;
+  align-items: center;
+  background: white;
+  padding: 10px 4px;
+  z-index: 1;
+}
+.treeSearch svg {
+  position: absolute;
+  left: 12px;
+  color: #687694;
+}
+.treeSearch input {
+  border: 1px solid #dee4ef;
+  border-radius: 7px;
+  padding: 8px 6px 8px 27px;
+  width: 100%;
+  font-size: 12px;
+}
+.tree button {
+  scroll-margin-top: 60px;
+}
+.tree .branch {
+  margin-top: 8px;
+}
+.readme {
+  min-height: 160px;
+}
+.newSystem {
+  width: min(460px, 92vw);
+  padding: 28px;
+  border: 0;
+  border-radius: 18px;
+  color: inherit;
+  box-shadow: 0 24px 90px #18234633;
+}
+.newSystem::backdrop {
+  background: #131c344d;
+  backdrop-filter: blur(3px);
+}
+.newSystem h2 {
+  font-size: 20px;
+  margin: 0;
+}
+.newSystem label {
+  display: block;
+  margin: 22px 0 8px;
+}
+.newSystem input,
+.newSystem textarea {
+  display: block;
+  width: 100%;
+  margin-top: 8px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  font: inherit;
+}
+.newSystem textarea {
+  height: 90px;
+  resize: vertical;
+}
+.newSystem [role="alert"] {
+  color: #b93642;
+}
+.newSystem .actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 24px;
+}
+.tree .category button:first-child {
+  padding-left: 10px;
+}
+.tree hr {
+  border: none;
+  border-top: 1px solid var(--line);
+  margin: 14px 6px;
+}
+.writing {
+  margin-top: 20px;
+}
+.writing.full {
+  position: fixed;
+  inset: 0;
+  background: white;
+  z-index: 100;
+  overflow: auto;
+  margin: 0;
+  padding: 5vh max(18px, calc(50% - 390px));
+}
+.paper {
+  margin-top: 8px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.paper:focus-within {
+  border-color: #819ae6;
+}
+.ribbon {
+  padding: 5px 12px;
+  background: #f7f9fc;
+  border-bottom: 1px solid var(--line);
+}
+.ribbon button {
+  background: transparent;
+  border: 0;
+}
+.document .writing textarea,
+.reader {
+  display: block;
+  margin: 0;
+  border: 0;
+  outline: none;
+  box-shadow: none;
+  min-height: 240px;
+  width: 100%;
+  padding: 18px;
+  font-size: 15px;
+  line-height: 1.95;
+  resize: vertical;
+}
+.document .full textarea,
+.full .reader {
+  min-height: 72vh;
+}
+.document .identity {
+  padding: 0;
+  border: none;
+  background: none;
+}
+.identity summary {
+  cursor: pointer;
+  color: #445c99;
+  font-size: 13px;
+}
+.writing .reader blockquote {
+  border-left: 3px solid #bac9fa;
+  margin: 12px 0;
+  padding-left: 14px;
+}
+.newSystem label small {
+  display: inline;
+  margin-left: 4px;
+}

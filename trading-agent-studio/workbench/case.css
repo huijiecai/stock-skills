@@ -1,0 +1,72 @@
+.caseGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 20px;
+  margin-top: 25px;
+  align-items: start;
+}
+.historic h2 {
+  margin-top: 18px;
+}
+.historic p {
+  line-height: 1.85;
+  color: #53617b;
+}
+.historic h3 {
+  margin: 0;
+  font-size: 15px;
+}
+.historic .box > .flex > b {
+  font-size: 20px;
+}
+.caseStats {
+  display: flex;
+  gap: 30px;
+  margin: 20px 0;
+  padding: 16px;
+  background: #f4f7ff;
+  border-radius: 10px;
+}
+.caseStats strong {
+  font-size: 22px;
+  color: #334eac;
+}
+.historic .barRow {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 100px 1fr 20px;
+  text-align: left;
+  border: 0;
+  font-size: 13px;
+  padding: 11px 6px;
+  font-variant-numeric: tabular-nums;
+}
+.barRow span {
+  background: #e6ecf8;
+  border-radius: 3px;
+}
+.barRow i {
+  display: block;
+  height: 9px;
+  background: #506ada;
+  border-radius: 3px;
+}
+@container (max-width:790px) {
+  .caseGrid {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  .caseStats {
+    gap: 12px;
+    padding: 10px;
+  }
+  .caseStats strong {
+    font-size: 17px;
+  }
+  .historic .box {
+    padding: 14px;
+  }
+  .historic .flex button {
+    padding: 7px;
+  }
+}

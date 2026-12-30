@@ -16,4 +16,5 @@ class Settings(BaseSettings):
     cookie_secure: bool = False
     llm_base_url: str = "https://open.bigmodel.cn/api/paas/v4"
     llm_api_key: str = ""
-    llm_model: str = "glm-5.3-flash"
+    llm_model: str = "deepseek-chat"
+    llm_models: str = "deepseek-chat,deepseek-flash"

@@ -1,0 +1,94 @@
+.guide h2 {
+  margin: 14px 0 8px;
+}
+.thesis {
+  white-space: pre-line;
+  line-height: 1.9;
+  color: #465570;
+}
+.jump button:hover {
+  background: #eaf0ff;
+}
+.jump {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.jump button,
+.transfer > button {
+  border: 1px solid #dee6f7;
+  border-radius: 7px;
+  padding: 4px 9px;
+  font-size: 13px;
+  white-space: normal;
+  color: #3856a5;
+  background: #f6f8ff;
+}
+.impact > div,
+.inputs > div,
+.transfer {
+  display: grid;
+  grid-template-columns: 88px 1fr;
+  gap: 8px;
+  align-items: baseline;
+  padding: 8px 0;
+}
+.impact > div {
+  display: block;
+}
+.impact small {
+  margin-bottom: 6px;
+}
+.transfer {
+  grid-template-columns: minmax(80px, 135px) 20px 1fr;
+  align-items: center;
+  border-top: 1px solid var(--line);
+}
+.transfer svg {
+  width: 16px;
+  color: #8391aa;
+}
+.flow .tree > small {
+  padding: 8px;
+}
+.flow .flex > b {
+  font-size: 19px;
+}
+.impact details {
+  font-size: 13px;
+  color: #3f5489;
+}
+.guide .ref,
+.impact .ref {
+  text-align: left;
+  white-space: normal;
+  justify-content: flex-start;
+}
+.document .readme p {
+  color: #35425c;
+  font-size: 15px;
+  line-height: 1.95;
+}
+.document .readme h3 {
+  font-size: 16px;
+}
+@container (max-width:650px) {
+  .inputs > div {
+    display: block;
+  }
+  .inputs small {
+    margin-bottom: 6px;
+  }
+}
+.caseLink {
+  margin-top: 14px;
+  width: 100%;
+  color: #3853a9;
+  background: #f2f5ff;
+  white-space: normal;
+  text-align: left;
+  border: 0;
+}
+.caseLink span {
+  flex: 1;
+}

@@ -70,22 +70,37 @@ class SystemsService:
 
     # ── 创建 ─────────────────────────────────────────────────────────────
     def create_system(self, conn, *, user_id: str, payload: dict) -> dict:
-        content = validate_content(new_system_content(
-            name=payload.get("name", ""), code=(payload.get("code") or "").strip().upper(),
+        from app.domain.systems.content import generate_short_code
+        content = new_system_content(
+            name=payload.get("name", ""), code=(payload.get("code") or "").strip().upper() or generate_short_code(),
             icon_key=payload.get("icon_key", "folder"),
             description=payload.get("description", ""),
             objective=payload.get("objective", ""),
             applicability=payload.get("applicability", ""),
-        ))
+        )
+        return self.create_system_content(conn, user_id=user_id, content=content,
+                                          summary={"source": "create"}, change_source="create")
+
+    def create_system_content(self, conn, *, user_id: str, content: dict,
+                              summary: dict | None = None,
+                              change_source: str = "create") -> dict:
+        """创建系统和首个修订；内容可以已含阶段（AI 创建提案使用）。"""
+        if not (content.get("code") or "").strip():
+            from app.domain.systems.content import generate_short_code
+            content = {**content, "code": generate_short_code()}
+        content = validate_content(content)
         with conn.transaction():
             self._evidence.set_app_user(conn, user_id)
             result = self._repo.create_system(
-                conn, user_id=user_id, content=content, summary={"source": "create"},
+                conn, user_id=user_id, content=content,
+                summary=summary or {"source": change_source},
+                change_source=change_source,
             )
             self._evidence.emit_audit(
                 conn, actor_type="user", actor_id=user_id, action="system.create",
                 resource_type="trading_system", resource_id=result["system_id"],
-                metadata={"code": result["code"], "name": content["name"]},
+                metadata={"code": result["code"], "name": content["name"],
+                          "revisionNo": result["revision"]["revision_no"]},
             )
             self._evidence.emit_outbox(
                 conn, user_id=user_id, stream_key=f"system:{result['system_id']}",
@@ -93,7 +108,10 @@ class SystemsService:
                 event_type="system.created", payload={"name": content["name"], "code": result["code"]},
             )
         system = self._repo.get_system(conn, user_id, result["system_id"])
-        return _system_summary(system)
+        data = _system_summary(system)
+        data["revisionId"] = str(result["revision"]["id"])
+        data["revisionNo"] = result["revision"]["revision_no"]
+        return data
 
     def code_available(self, conn, *, user_id: str, code: str,
                        exclude_system_id: str | None = None) -> bool:

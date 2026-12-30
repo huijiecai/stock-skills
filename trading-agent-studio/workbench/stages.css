@@ -1,0 +1,376 @@
+.stages {
+  overflow: auto;
+  flex: 1;
+  padding: 24px clamp(14px, 3cqw, 36px);
+  background: #f7f9fd;
+}
+.stages h2 {
+  margin: 0 0 4px;
+  font-size: 21px;
+}
+.stageFilter,
+.switchModes {
+  display: flex;
+  gap: 4px;
+  margin: 18px 0;
+  flex-wrap: wrap;
+}
+.stageFilter button,
+.switchModes button {
+  border: 0;
+  background: transparent;
+  font-size: 13px;
+  padding: 7px 16px;
+}
+.stageFilter .selected,
+.switchModes .selected {
+  background: #e4eaff;
+  color: #294fc6;
+  font-weight: 600;
+}
+.dayGroup h3 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 20px 0 9px;
+  font-size: 15px;
+}
+.dayGroup h3 svg {
+  width: 18px;
+  color: #5266b4;
+}
+.dayGroup h3 small {
+  font-weight: 400;
+}
+.dayGroup > div {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+  background: white;
+}
+.dayTask {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 80px minmax(0, 1fr) minmax(0, 1fr) 34px;
+  gap: 10px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.dayTask:last-child {
+  border: 0;
+}
+.dayTask.recent {
+  box-shadow: inset 3px 0 #4964db;
+  background: #f9faff;
+}
+.dayTask button {
+  border: 0;
+  text-align: left;
+  background: transparent;
+  padding: 5px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  justify-content: start;
+}
+.dayTask button:hover {
+  background: #eef3fd;
+}
+.dayTask .modePill {
+  font-size: 12px;
+  justify-content: center;
+  gap: 6px;
+  color: #516178;
+  background: #f2f4f7;
+}
+.dayTask .m定时 {
+  background: #ebf1ff;
+  color: #355abd;
+}
+.dayTask .m事件 {
+  background: #fff3dd;
+  color: #8c560d;
+}
+.dayTask .m轮询 {
+  background: #e4f7f3;
+  color: #06776c;
+}
+.dayTask .workTitle {
+  display: block;
+}
+.workTitle small {
+  margin-top: 2px;
+  font-size: 12px;
+}
+.outputHint {
+  color: #506687;
+  font-size: 13px;
+}
+.dayTask svg {
+  width: 15px;
+}
+.canvasWrap {
+  min-height: 420px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.boardBar,
+.boardNote {
+  padding: 9px 18px;
+  background: white;
+}
+.boardBar select {
+  max-width: 100%;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: inherit;
+  background: white;
+}
+.boardBar button {
+  padding: 7px 10px;
+}
+.boardNote {
+  font-size: 12px;
+  color: #657493;
+}
+.boardNote b {
+  color: #355abd;
+}
+.boardNote b + b {
+  color: #137f6b;
+}
+.board {
+  flex: 1;
+  min-height: 330px;
+  background: #f6f8fc;
+}
+.board .react-flow__node {
+  width: 206px;
+  min-height: 78px;
+  border: 1px solid #becce6;
+  border-radius: 11px;
+  padding: 10px 13px;
+  text-align: left;
+  background: white;
+  box-shadow: 0 3px 8px #2034530a;
+  cursor: pointer;
+}
+.board .react-flow__node:hover {
+  border-color: #354bbd;
+}
+.board .react-flow__node b,
+.board .react-flow__node small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: block;
+  font-size: 15px;
+}
+.board .react-flow__node small {
+  font-size: 12px;
+  color: #607097;
+}
+.board .react-flow__node small svg {
+  width: 14px;
+  height: 14px;
+  vertical-align: middle;
+  margin-right: 6px;
+}
+.board .react-flow__node.dataNode {
+  background: #f2fcfa;
+  border-color: #83cfc0;
+}
+.board .dataNode small {
+  color: #156e65;
+}
+.board .react-flow__node.coreNode {
+  background: #3856c6;
+  color: white;
+  border-color: #293fa2;
+  box-shadow: 0 4px 13px #364cac35;
+}
+.board .coreNode small {
+  color: #e1e8ff;
+}
+.board .react-flow__controls-button {
+  padding: 6px;
+}
+.taskDialog {
+  width: min(650px, 95vw);
+  max-height: 93dvh;
+  padding: 0;
+  border: 0;
+  border-radius: 16px;
+  box-shadow: 0 24px 90px #17244042;
+  color: #192847;
+}
+.taskDialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.taskDialog::backdrop {
+  background: #12204061;
+  backdrop-filter: blur(2px);
+}
+.taskDialog > .flex {
+  padding: 16px 24px;
+}
+.taskDialog > .flex > b {
+  font-size: 18px;
+}
+.taskDialog > .tabs {
+  padding: 0 15px;
+  margin: 0;
+  gap: 6px;
+}
+.taskContent {
+  overflow: auto;
+  padding: 8px 24px 22px;
+  min-height: min(415px, 56dvh);
+}
+.taskContent label {
+  margin: 13px 0 17px;
+}
+.taskContent textarea {
+  height: 185px;
+  line-height: 1.85;
+  font-size: 15px;
+  margin: 8px 0;
+}
+.taskContent .commandArea {
+  position: relative;
+}
+.taskContent .scheduleShortcut {
+  width: 100%;
+  background: #f4f7ff;
+  color: #344da3;
+  margin-top: 18px;
+  border: 0;
+  text-align: left;
+}
+.mentionMenu {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  background: white;
+  padding: 10px;
+  border: 1px solid #bcc9eb;
+  border-radius: 10px;
+  box-shadow: 0 8px 28px #273a7420;
+  z-index: 1;
+}
+.mentionMenu .flex {
+  gap: 3px;
+}
+.mentionMenu button {
+  border: 0;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+.mentionMenu > div:last-child {
+  overflow: auto;
+  max-height: 130px;
+}
+.mentionMenu > div:last-child button {
+  width: 100%;
+  justify-content: start;
+}
+.taskFoot {
+  border-top: 1px solid var(--line);
+}
+.taskFoot small {
+  color: #b94535;
+}
+.timePair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.refSummary {
+  display: grid;
+  grid-template-columns: 100px 1fr;
+  gap: 6px;
+  margin: 12px 0;
+}
+.refSummary details {
+  grid-column: 2;
+  padding: 6px 9px;
+  margin: 0;
+}
+.refSummary p {
+  white-space: pre-line;
+}
+@container (max-width:620px) {
+  .dayTask {
+    grid-template-columns: 68px 1fr 22px;
+    padding: 9px;
+    gap: 3px;
+  }
+  .dayTask .outputHint {
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .dayTask .taskOpen {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .stages .stageFilter button {
+    padding: 6px 10px;
+  }
+  .studio > .tabs button {
+    font-size: 12px;
+    padding: 8px 5px;
+  }
+  .boardBar {
+    padding: 6px;
+  }
+  .boardBar button {
+    font-size: 12px;
+  }
+  .boardBar select {
+    width: 100%;
+  }
+}
+@media (max-width: 550px) {
+  .taskDialog > .tabs button,
+  .mentionMenu button {
+    font-size: 12px;
+    padding: 5px;
+  }
+  .taskDialog > .flex,
+  .taskContent {
+    padding: 12px;
+  }
+  .taskDialog > .tabs {
+    padding: 0 8px;
+  }
+  .taskDialog .switchModes button {
+    padding: 6px 10px;
+  }
+}
+.quickRefs {
+  margin: 12px 0 0;
+  padding: 8px 10px;
+  font-size: 13px;
+}
+.quickRefs > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 10px;
+}
+.quickRefs button {
+  padding: 5px;
+  font-size: 12px;
+  background: #f2f6ff;
+  color: #355abd;
+}
+.board.vertical .react-flow__node {
+  width: 163px;
+  padding: 8px;
+}
+.taskDialog .taskFoot button {
+  white-space: nowrap;
+}

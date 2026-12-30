@@ -11,6 +11,7 @@ export default defineConfig({
     },
   },
   test: {
+    server: { deps: { inline: ['@ant-design/icons', '@ant-design/colors'] } },
     environment: 'jsdom',
     globals: true,               // RTL 依赖全局 afterEach 自动清理
     setupFiles: ['./src/test/setup.ts'],

@@ -1,4 +1,5 @@
 """AI 协作域端口。"""
+from collections.abc import AsyncIterator
 from typing import Protocol
 
 from app.application.common.ports import EvidenceRecorder  # noqa: F401
@@ -7,7 +8,9 @@ from app.application.common.ports import EvidenceRecorder  # noqa: F401
 class LlmGateway(Protocol):
     """模型网关：输入提示，返回结构化回合结果。"""
 
-    def complete(self, *, system_prompt: str, user_prompt: str) -> dict: ...
+    def complete(self, *, system_prompt: str, user_prompt: str, model: str | None = None) -> dict: ...
+
+    async def stream(self, *, system_prompt: str, user_prompt: str, model: str | None = None) -> AsyncIterator[dict]: ...
 
 
 class AiRepository(Protocol):
@@ -27,11 +30,14 @@ class AiRepository(Protocol):
 
     def list_messages(self, conn, user_id: str, conversation_id: str) -> list[dict]: ...
 
+    def list_system_messages(self, conn, user_id: str, system_id: str,
+                             exclude_conversation_id: str, limit: int = 10) -> list[dict]: ...
+
     def create_proposal(self, conn, *, user_id: str, conversation_id: str | None,
-                        source_message_id: str | None, target_system_id: str,
-                        target_draft_id: str, base_system_revision_id: str,
-                        command_payload: dict, preview: dict, summary: str,
-                        created_by: str) -> dict: ...
+                        source_message_id: str | None, action_type: str,
+                        target_system_id: str | None, target_draft_id: str | None,
+                        base_system_revision_id: str | None, command_payload: dict,
+                        preview: dict, summary: str, created_by: str) -> dict: ...
 
     def get_proposal(self, conn, user_id: str, proposal_id: str) -> dict | None: ...
 

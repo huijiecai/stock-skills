@@ -5,6 +5,8 @@
 """
 import hashlib
 import json
+import secrets
+import string
 import re
 from copy import deepcopy
 
@@ -38,6 +40,23 @@ def new_system_content(*, name: str, code: str, icon_key: str = "folder",
 
 def _fail(msg: str):
     raise InvalidPatch(msg)
+
+
+_STAGE_CODE_ALPHABET = string.ascii_uppercase + string.digits
+
+
+def generate_short_code(existing: set[str] | None = None) -> str:
+    """内部稳定标识；不再要求用户输入，生成 6 位不可重复值。"""
+    used = {str(c).upper() for c in (existing or set())}
+    for _ in range(64):
+        code = "S" + "".join(secrets.choice(_STAGE_CODE_ALPHABET) for _ in range(5))
+        if code not in used:
+            return code
+    raise InvalidPatch("无法生成唯一标识，请重试")
+
+
+def _random_stage_code(existing: set[str]) -> str:
+    return generate_short_code(existing)
 
 
 def _clean_stage(stage: dict) -> dict:
@@ -93,6 +112,11 @@ def _clean_stage(stage: dict) -> dict:
         fields.append({"field_key": key, "label": (f.get("label") or key).strip(),
                        "field_type": f.get("field_type") or "text",
                        "required": bool(f.get("required"))})
+    permissions = stage.get("permissions") or {}
+    buy = permissions.get("buy") or "confirm"
+    sell = permissions.get("sell") or "confirm"
+    if buy not in ("confirm", "auto") or sell not in ("confirm", "auto"):
+        _fail("权限只能是 confirm 或 auto")
     return {
         "stage_id": stage.get("stage_id"),
         "code": code,
@@ -101,6 +125,7 @@ def _clean_stage(stage: dict) -> dict:
         "description": stage.get("description") or "",
         "position": int(stage.get("position") or 0),
         "strategy_text": stage.get("strategy_text") or "",
+        "permissions": {"buy": buy, "sell": sell},
         "outputs": outputs,
         "triggers": triggers,
         "run_fields": fields,
@@ -184,7 +209,12 @@ def apply_stage_ops(content: dict, ops: list[dict]) -> dict:
     for op in ops:
         kind = op.get("op")
         if kind == "add":
-            stage = _clean_stage({**op.get("stage", {}), "position": 0})
+            incoming = op.get("stage", {})
+            if not (incoming.get("code") or "").strip():
+                incoming = {**incoming, "code": _random_stage_code(
+                    {str(s.get("code", "")).upper() for s in stages}
+                )}
+            stage = _clean_stage({**incoming, "position": 0})
             stage["position"] = len(stages) + 1
             if op.get("position"):
                 stage["position"] = int(op["position"])
@@ -193,7 +223,7 @@ def apply_stage_ops(content: dict, ops: list[dict]) -> dict:
             target = _find(stages, op.get("stage_id"), op.get("code"))
             merged = {**target,
                       **{k: v for k, v in op.get("fields", {}).items()
-                         if k in ("name", "icon_key", "description", "strategy_text")}}
+                         if k in ("name", "icon_key", "description", "strategy_text", "permissions")}}
             for list_key in ("outputs", "inputs", "triggers", "run_fields", "rules"):
                 if list_key in op.get("fields", {}):
                     merged[list_key] = op["fields"][list_key]
@@ -216,6 +246,10 @@ def apply_stage_ops(content: dict, ops: list[dict]) -> dict:
                 _fail("reorder 的阶段列表必须与现有阶段一一对应")
             by_id = {str(s["stage_id"]): s for s in stages}
             stages[:] = [by_id[sid] for sid in order]
+            # reorder 只换列表顺序不够：position 是内容排序键，必须同步，
+            # 否则 validate_content 会按旧 position 排回去，保存变成 no-op。
+            for index, stage in enumerate(stages, start=1):
+                stage["position"] = index
         else:
             _fail(f"未知操作 {kind!r}")
     return validate_content(result)
